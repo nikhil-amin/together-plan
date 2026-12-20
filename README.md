@@ -11,7 +11,7 @@ joins it with a six-character share code.
 - **Checklist:** add, edit, tick off and delete tasks, assign them to either partner or both, and
   filter by all, mine, pending, completed, overdue or due today.
 - **Calendar:** days with deadlines are marked, and picking a day lists its tasks.
-- **Sign-in:** email and password, and "Continue with Google" once a Google client ID is set.
+- **Sign-in:** email and password, like the other apps.
 - **Plans:** make a plan, join one by code (two people at most), change the wedding date, leave a
   plan, or delete it with all its tasks (only the person who made it can).
 - **Works on phones:** a bottom navigation bar on small screens.
@@ -20,19 +20,18 @@ joins it with a six-character share code.
 
 ```
 Next.js site (static export) ──▶ TogetherPlan API (Express 5 on AWS Lambda) ──▶ MongoDB Atlas
-                                 its own sign-in: email and password, or Google
+                                 its own sign-in: email and password
 ```
 
 | Part | Folder | Stack |
 | --- | --- | --- |
 | Site | `src/` | Next.js 16 (App Router, static export), React 19, TypeScript, Tailwind CSS, shadcn/ui, react-hook-form with zod, date-fns |
-| API | `api/` | Node.js 22, Express 5, Mongoose 9, bcryptjs (passwords), jose (sign-in tokens, Google ID tokens), serverless-http for Lambda |
+| API | `api/` | Node.js 22, Express 5, Mongoose 9, bcryptjs (passwords), jose (sign-in tokens), serverless-http for Lambda |
 | AWS setup | `infra/`, `deploy/` | AWS CDK (Amplify Hosting, Lambda, API Gateway, Parameter Store), bash scripts, GitHub Actions |
 
 Passwords are stored only as bcrypt hashes, and the API signs its own sign-in tokens (valid for 7
 days). It checks that the signed-in person is in a plan before it shows or changes anything in it,
-and tasks can only be assigned to people in the plan. Google sign-in is checked against Google's keys
-and our client ID, and never takes over an account that has a password.
+and tasks can only be assigned to people in the plan.
 A partner's changes show up within 20 seconds, or straight away when the app comes back into view.
 
 The first version (June 2025) used Firebase for sign-in and data and was hosted on GitHub Pages.
@@ -64,9 +63,6 @@ You need Node.js 22 and Docker (for a local MongoDB), or a MongoDB Atlas connect
    npm install
    npm run dev
    ```
-
-   To try Google sign-in on your computer, put your Google client ID in both `.env` files (see
-   [deploy/README.md](deploy/README.md#sign-in-with-google-optional)).
 
 ## Tests
 

@@ -1,6 +1,5 @@
 'use client';
 import { SignupForm } from '@/components/auth/SignupForm';
-import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
@@ -37,7 +36,6 @@ export default function SignupPage() {
         </CardHeader>
         <CardContent className="space-y-6">
           <SignupForm />
-          <GoogleSignInButton />
           <p className="text-center text-sm text-muted-foreground">
             Already have an account?{' '}
             <Link href="/login" className="font-medium text-primary hover:underline">

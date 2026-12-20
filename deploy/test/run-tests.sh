@@ -23,7 +23,7 @@ export NPX_BIN="$HERE/fake-npx" FAKE_NPX_LOG="$WORK/npx.log"
 export NPM_BIN="$HERE/fake-npm" FAKE_NPM_LOG="$WORK/npm.log"
 export CURL_BIN="$HERE/fake-curl" FAKE_CURL_LOG="$WORK/curl.log" FAKE_CF_STATE="$WORK/cloudflare.json"
 export KEY_DIR="$WORK/keys" CLOUDFLARE_API_TOKEN="" WAIT_SECONDS=0 AWS_SETTINGS="$WORK/none.env"
-unset MONGO_URL EXPECTED_ACCOUNT DOMAIN REGION GOOGLE_CLIENT_ID
+unset MONGO_URL EXPECTED_ACCOUNT DOMAIN REGION
 : > "$AWS_SETTINGS"
 touch "$FAKE_AWS_LOG" "$FAKE_GH_LOG" "$FAKE_NPX_LOG" "$FAKE_NPM_LOG" "$FAKE_CURL_LOG"
 mkdir -p "$KEY_DIR"
@@ -98,13 +98,11 @@ pass "saves both secrets encrypted, adds the database name, and no secret is on 
 since "$FAKE_NPX_LOG" "$before_npx" | jq -e 'select(.args[0] == "cdk" and .args[1] == "deploy")
   | select(.env.SITE_DOMAIN == "togetherplan.nikhilamin.com" and .env.GITHUB_OIDC_PROVIDER_EXISTS == "false"
            and .env.AWS_ACCESS_KEY_ID == "ASIAFAKE" and .env.AWS_SESSION_TOKEN == "fake-session-token"
-           and .env.CDK_DEFAULT_ACCOUNT == "123456789012" and .env.SSM_PARAMETER_PATH == "/together-plan/"
-           and .env.GOOGLE_CLIENT_ID == "")' >/dev/null \
+           and .env.CDK_DEFAULT_ACCOUNT == "123456789012" and .env.SSM_PARAMETER_PATH == "/together-plan/")' >/dev/null \
   || fail "the CDK didn't get the settings and the AWS CLI's credentials"
 pass "bootstraps the CDK, then deploys the GitHub role, the site and the API with the settings"
 jq -e 'select(.args[:2] == ["next", "build"] and .cwd == "repo"
-  and .env.NEXT_PUBLIC_API_URL == "https://abc123.execute-api.ap-southeast-2.amazonaws.com"
-  and .env.NEXT_PUBLIC_GOOGLE_CLIENT_ID == "")' \
+  and .env.NEXT_PUBLIC_API_URL == "https://abc123.execute-api.ap-southeast-2.amazonaws.com")' \
   "$FAKE_NPX_LOG" >/dev/null || fail "the site wasn't built with the API's address"
 grep -q '"uploaded"' "$FAKE_CURL_LOG" || fail "the site wasn't uploaded"
 ! grep -q 'X-Amz-Signature' <(jq -c 'select(type == "array")' "$FAKE_CURL_LOG") || fail "the signed upload address was on curl's command line"
@@ -118,13 +116,12 @@ said "_abc123.togetherplan.nikhilamin.com  ->  _xyz789.acm-validations.aws"
 said "togetherplan.nikhilamin.com  ->  d111abc.cloudfront.net"
 pass "adds togetherplan.nikhilamin.com to Amplify and prints its two DNS records without a Cloudflare token"
 for var in "AWS_DEPLOY_ROLE_ARN arn:aws:iam::123456789012:role/together-plan-github-deploy" \
-           "AWS_REGION ap-southeast-2" "SITE_DOMAIN togetherplan.nikhilamin.com" "GOOGLE_CLIENT_ID none"; do
+           "AWS_REGION ap-southeast-2" "SITE_DOMAIN togetherplan.nikhilamin.com"; do
   jq -e --arg n "${var%% *}" --arg v "${var#* }" 'select(.args[:3] == ["variable", "set", $n] and .args[4] == $v)' \
     "$FAKE_GH_LOG" >/dev/null || fail "GitHub variable ${var%% *} not set"
 done
 ! jq -e 'select(.args[0] == "secret")' "$FAKE_GH_LOG" >/dev/null || fail "set a GitHub secret"
-said "Off (GOOGLE_CLIENT_ID isn't set)"
-pass "sets the GitHub variables, no GitHub secrets, and says Google sign-in is off"
+pass "sets the three GitHub variables, and no GitHub secrets"
 
 echo "setup.sh again"
 before="$(lines "$FAKE_AWS_LOG")"; before_npx="$(lines "$FAKE_NPX_LOG")"
@@ -156,17 +153,6 @@ run "$SCRIPTS/setup.sh" --yes --new-jwt-secret
 [[ "$(state '.params["/together-plan/JWT_SECRET"].value')" != "$old_jwt" ]] || fail "JWT_SECRET didn't change"
 pass "--new-jwt-secret replaces it"
 
-before_npx="$(lines "$FAKE_NPX_LOG")"; : > "$FAKE_GH_LOG"
-GOOGLE_CLIENT_ID="123-abc.apps.googleusercontent.com" run "$SCRIPTS/setup.sh" --yes
-since "$FAKE_NPX_LOG" "$before_npx" | jq -e 'select(.args[:2] == ["next", "build"]
-  and .env.NEXT_PUBLIC_GOOGLE_CLIENT_ID == "123-abc.apps.googleusercontent.com")' >/dev/null \
-  || fail "the site wasn't built with the Google client ID"
-since "$FAKE_NPX_LOG" "$before_npx" | jq -e 'select(.args[1] == "deploy" and .env.GOOGLE_CLIENT_ID == "123-abc.apps.googleusercontent.com")' >/dev/null \
-  || fail "the API didn't get the Google client ID"
-jq -e 'select(.args[:3] == ["variable", "set", "GOOGLE_CLIENT_ID"] and .args[4] == "123-abc.apps.googleusercontent.com")' "$FAKE_GH_LOG" >/dev/null \
-  || fail "GOOGLE_CLIENT_ID isn't in GitHub"
-said "Authorized JavaScript origins"; said "https://togetherplan.nikhilamin.com"
-pass "with GOOGLE_CLIENT_ID, the site and API get it, GitHub gets it, and it lists the origins to allow in Google"
 
 echo "deploy.sh"
 before_npx="$(lines "$FAKE_NPX_LOG")"

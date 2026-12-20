@@ -8,7 +8,7 @@ permissions or deletes data.
 browser ──https──▶ AWS Amplify Hosting        the Next.js site, a static export (togetherplan.nikhilamin.com)
    │
    └─────https──▶ API Gateway HTTP API ──▶ AWS Lambda (Node.js 22)   the Express API
-                                              │   its own sign-in (email and password, or Google)
+                                              │   its own sign-in (email and password)
                                               │   secrets from Parameter Store at cold start
                                               └──▶ MongoDB Atlas, free M0 cluster in AWS Sydney
 
@@ -67,22 +67,6 @@ The data lives on MongoDB Atlas's free M0 cluster, outside AWS. Do this once, in
 An M0 cluster pauses after 30 days without any use. If the site stops working after a quiet month,
 open Atlas and press **Resume**.
 
-## Sign in with Google (optional)
-
-Email and password sign-in works with no setup. To also show a "Continue with Google" button, make a
-Google client ID once (it's free, and it isn't a secret):
-
-1. In [Google Cloud console](https://console.cloud.google.com/), pick or create a project, then open
-   **Google Auth Platform**. If it asks, fill in the app name (TogetherPlan) and your email, with the
-   audience **External**.
-2. **Clients > Create client**, type **Web application**. Under **Authorized JavaScript origins** add
-   `https://togetherplan.nikhilamin.com` (and `http://localhost:9002` for trying it on your computer).
-3. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`). In this folder, copy
-   `settings.example.env` to `settings.env` and put it in `GOOGLE_CLIENT_ID`.
-
-After the first `setup.sh`, add the `amplifyapp.com` address it prints to the same list of origins.
-You can do all this later: run `./setup.sh` again after setting `GOOGLE_CLIENT_ID`.
-
 ## Set it up
 
 1. Sign in to your AWS project (the one in Asia Pacific (Sydney)). No access keys needed.
@@ -123,8 +107,8 @@ there alone, so it's safe to run again at any time:
 5. **The site's address** (`togetherplan.nikhilamin.com`) in Amplify, which makes a free certificate for it.
 6. **DNS** on Cloudflare. If `CLOUDFLARE_API_TOKEN` is set, it adds the two records itself. Otherwise it
    prints them for you to add. See below.
-7. **GitHub deploy settings** (`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `SITE_DOMAIN` and
-   `GOOGLE_CLIENT_ID` as repository variables), so every merge deploys.
+7. **GitHub deploy settings** (`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `SITE_DOMAIN` as repository
+   variables), so every merge deploys.
 
 ### The DNS records on Cloudflare
 
@@ -261,8 +245,7 @@ bash deploy/test/run-tests.sh
 This runs every script against a pretend AWS account, pretend npm and CDK, a pretend Cloudflare and a
 pretend GitHub CLI, so nothing real is touched. It checks that dry runs change nothing, that a second
 setup creates nothing new, that the connection string and sign-in secret never appear on a
-command line, in a log or on screen, that the site is built with the API's address and the Google
-client ID when there is one, that a bad connection string is refused, that teardown keeps what it
+command line, in a log or on screen, that the site is built with the API's address, that a bad connection string is refused, that teardown keeps what it
 should and only deletes what you typed, and that access changes touch only the person's own user. With
 `shellcheck` installed it lints the scripts. Only you run the scripts against real AWS.
 
@@ -271,5 +254,4 @@ should and only deletes what you typed, and that access changes touch only the p
 - [Supported Regions for projects](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html) (India gets Asia Pacific (Sydney))
 - [Services available on the free plan](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html)
 - [AWS Lambda pricing](https://aws.amazon.com/lambda/pricing/) and [AWS Amplify pricing](https://aws.amazon.com/amplify/pricing/)
-- [Verify the Google ID token on your server side](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 - [Invite team members to collaborate in AWS Settings](https://docs.aws.amazon.com/accounts/latest/reference/invite-team-members.html)

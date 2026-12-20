@@ -5,7 +5,6 @@ const mongoose = require('mongoose');
 
 const { requireAuth } = require('./middleware/auth');
 const { tokenService } = require('./tokens');
-const { googleTokenVerifier } = require('./google');
 const authRoutes = require('./routes/auth');
 const meRoutes = require('./routes/me');
 const weddingRoutes = require('./routes/weddings');
@@ -16,14 +15,11 @@ mongoose.set('strictQuery', true);
 
 /**
  * @param {object} config from config.load()
- * @param {object} [options]
- * @param {(credential: string) => Promise<object>} [options.verifyGoogle] for tests: checks a Google sign-in
  */
-function createApp(config, { verifyGoogle } = {}) {
+function createApp(config) {
     const app = express();
     const tokens = tokenService(config.jwtSecret, config.jwtExpiresIn);
     const auth = requireAuth(tokens);
-    const google = verifyGoogle ?? (config.googleClientId ? googleTokenVerifier(config.googleClientId) : null);
 
     app.disable('x-powered-by');
     app.set('trust proxy', 1);
@@ -35,7 +31,7 @@ function createApp(config, { verifyGoogle } = {}) {
         const up = mongoose.connection.readyState === 1;
         res.status(up ? 200 : 503).json({ status: up ? 'ok' : 'db-down' });
     });
-    app.use('/api/auth', authRoutes(config, tokens, google));
+    app.use('/api/auth', authRoutes(config, tokens));
     app.use('/api/me', meRoutes(auth));
     app.use('/api/weddings', weddingRoutes(auth, config));
 

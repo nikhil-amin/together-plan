@@ -9,7 +9,7 @@ ACCOUNT = "123456789012"
 args = [a for a in sys.argv[1:] if a != "--no-install"]
 env = {k: os.environ.get(k) for k in ("SITE_DOMAIN", "SSM_PARAMETER_PATH", "GITHUB_REPO", "GITHUB_BRANCH",
        "GITHUB_OIDC_PROVIDER_EXISTS", "CDK_DEFAULT_ACCOUNT", "CDK_DEFAULT_REGION", "AWS_ACCESS_KEY_ID",
-       "AWS_SESSION_TOKEN", "GOOGLE_CLIENT_ID", "NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID")}
+       "AWS_SESSION_TOKEN", "NEXT_PUBLIC_API_URL")}
 with open(os.environ["FAKE_NPX_LOG"], "a") as log:
     log.write(json.dumps({"args": args, "cwd": os.path.basename(os.getcwd()), "env": env}) + "\n")
 

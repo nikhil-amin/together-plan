@@ -238,12 +238,11 @@ ensure_github() {
   local role
   role="$(stack_output "$GITHUB_STACK" DeployRoleArn)"
   if [[ -z "$role" ]]; then
-    note "[dry run] AWS_DEPLOY_ROLE_ARN (the role above), AWS_REGION=$REGION, SITE_DOMAIN=${DOMAIN:-none}, GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-none}"
+    note "[dry run] AWS_DEPLOY_ROLE_ARN (the role above), AWS_REGION=$REGION, SITE_DOMAIN=${DOMAIN:-none}"
     return 0
   fi
   local vars=(
     "AWS_DEPLOY_ROLE_ARN=$role" "AWS_REGION=$REGION" "SITE_DOMAIN=${DOMAIN:-none}"
-    "GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-none}"
   )
   local pair
   if (( DRY_RUN )); then
@@ -252,27 +251,12 @@ ensure_github() {
     for pair in "${vars[@]}"; do
       "$GH_BIN" variable set "${pair%%=*}" --body "${pair#*=}" --repo "$GITHUB_REPO" </dev/null
     done
-    ok "Set AWS_DEPLOY_ROLE_ARN, AWS_REGION, SITE_DOMAIN and GOOGLE_CLIENT_ID. Merges to $GITHUB_BRANCH now deploy."
+    ok "Set AWS_DEPLOY_ROLE_ARN, AWS_REGION and SITE_DOMAIN. Merges to $GITHUB_BRANCH now deploy."
   else
     note "In GitHub, Settings > Secrets and variables > Actions > Variables (or sign in with: gh auth login, and run again):"
     for pair in "${vars[@]}"; do note "  $(printf '%-21s' "${pair%%=*}") ${pair#*=}"; done
     note "None of these is a secret. Merges to $GITHUB_BRANCH deploy once they're set."
   fi
-}
-
-# Google only shows its sign-in button on the addresses listed for the client ID.
-google_note() {
-  step "Sign in with Google"
-  if [[ -z "$GOOGLE_CLIENT_ID" ]]; then
-    note "Off (GOOGLE_CLIENT_ID isn't set). Email and password sign-in works without it; deploy/README.md says how to turn Google on."
-    return 0
-  fi
-  local site
-  site="$(stack_output "$SITE_STACK" SiteUrl)"
-  note "On. In Google Cloud console > Google Auth Platform > Clients > your web client, under Authorized JavaScript origins, add:"
-  [[ -n "$DOMAIN" ]] && note "  https://$DOMAIN"
-  note "  ${site:-the amplifyapp.com address that the first run prints}"
-  note "Until they're there, Google's button says the address isn't allowed."
 }
 
 preflight
@@ -287,7 +271,6 @@ deploy_app
 ensure_domain
 ensure_dns
 ensure_github
-google_note
 
 step "Done"
 site="$(stack_output "$SITE_STACK" SiteUrl)"

@@ -52,7 +52,6 @@ export class ApiStack extends Stack {
         NODE_ENV: 'production',
         NODE_OPTIONS: '--enable-source-maps',
         SSM_PARAMETER_PATH: config.parameterPath,
-        GOOGLE_CLIENT_ID: config.googleClientId,
         CORS_ORIGINS: origins.join(','),
       },
       bundling: {

@@ -67,8 +67,8 @@ export interface SignedIn {
   user: UserProfile;
 }
 
-/** Sign up (register), sign in with a password (login) or with Google (google). */
-export const signIn = (how: 'register' | 'login' | 'google', body: Record<string, string>) =>
+/** Sign up (register) or sign in (login). */
+export const signIn = (how: 'register' | 'login', body: Record<string, string>) =>
   call<SignedIn>('POST', `/auth/${how}`, body, { signedIn: false });
 
 // The signed-in person's profile.

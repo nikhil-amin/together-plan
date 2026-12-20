@@ -92,14 +92,14 @@ build_site() {
     note "[dry run] the API isn't there yet, so this build uses a stand-in address"
   fi
   [[ "$API_URL" =~ ^https://[A-Za-z0-9.-]+$ ]] || die "the API's address looks wrong: $API_URL"
-  # Next.js builds these into the site. Neither is a secret.
+  # Next.js builds the API's address into the site.
   (cd "$REPO_ROOT" && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_API_URL="$API_URL" \
-    NEXT_PUBLIC_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" "$NPX_BIN" --no-install next build >/dev/null)
+    "$NPX_BIN" --no-install next build >/dev/null)
   local dist="$REPO_ROOT/out"
   [[ -f "$dist/index.html" ]] || die "the build has no $dist/index.html"
   WORK="$(mktemp -d)"
   (cd "$dist" && zip -qr "$WORK/site.zip" .)
-  ok "Built with the API at $API_URL${GOOGLE_CLIENT_ID:+ and Google sign-in} ($(du -h "$WORK/site.zip" | cut -f1) zipped)"
+  ok "Built with the API at $API_URL ($(du -h "$WORK/site.zip" | cut -f1) zipped)"
 }
 
 upload_site() {

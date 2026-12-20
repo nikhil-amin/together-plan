@@ -9,8 +9,6 @@ export interface DeployConfig {
   siteDomain: string;
   /** Folder in SSM Parameter Store that holds MONGO_URL and JWT_SECRET. */
   parameterPath: string;
-  /** Google OAuth client ID for "Sign in with Google". Empty turns Google sign-in off. */
-  googleClientId: string;
   /** GitHub repository allowed to deploy, as owner/name. */
   githubRepo: string;
   /** The branch whose merges are deployed. */
@@ -28,15 +26,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DeployConfig {
   if (!/^\/[\w.-]+(\/[\w.-]+)*\/$/.test(parameterPath)) {
     throw new Error('SSM_PARAMETER_PATH must start and end with a slash, like /together-plan/.');
   }
-  const googleClientId = (env.GOOGLE_CLIENT_ID ?? '').trim();
-  if (googleClientId && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(googleClientId)) {
-    throw new Error(`GOOGLE_CLIENT_ID is "${googleClientId}". It ends in .apps.googleusercontent.com, or leave it empty.`);
-  }
   return {
     region: env.AWS_REGION || env.CDK_DEFAULT_REGION || 'ap-southeast-2',
     siteDomain,
     parameterPath,
-    googleClientId,
     githubRepo: env.GITHUB_REPO || 'nikhil-amin/together-plan',
     githubBranch: env.GITHUB_BRANCH || 'master',
     githubOidcProviderExists: env.GITHUB_OIDC_PROVIDER_EXISTS === 'true',

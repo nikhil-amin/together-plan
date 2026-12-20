@@ -5,8 +5,6 @@ const mongoose = require('mongoose');
 const request = require('supertest');
 
 const { createApp } = require('../src/app');
-const { googleTokenVerifier } = require('../src/google');
-const { GOOGLE_CLIENT_ID, makeGoogle } = require('./helpers');
 
 // Needs a MongoDB to talk to. Start one with: docker run -d -p 27017:27017 mongo:8
 const MONGO_URL = process.env.MONGO_TEST_URL || 'mongodb://127.0.0.1:27017/togetherplan-test';
@@ -14,18 +12,14 @@ const MONGO_URL = process.env.MONGO_TEST_URL || 'mongodb://127.0.0.1:27017/toget
 const config = {
     jwtSecret: 'test-secret-that-is-long-enough-for-the-check',
     jwtExpiresIn: '1h',
-    googleClientId: GOOGLE_CLIENT_ID,
     corsOrigins: ['http://localhost:9002'],
     authAttemptLimit: 1000,
     joinAttemptLimit: 1000,
 };
 let app;
-let google;
-const appWith = (overrides) =>
-    createApp({ ...config, ...overrides }, { verifyGoogle: googleTokenVerifier(GOOGLE_CLIENT_ID, { key: google.publicKey }) });
+const appWith = (overrides) => createApp({ ...config, ...overrides });
 
 before(async () => {
-    google = await makeGoogle();
     app = appWith({});
     await mongoose.connect(MONGO_URL);
 });
@@ -135,45 +129,6 @@ test('password guessing is limited', async () => {
         await request(strict).post('/api/auth/login').send({ email: 'asha@example.com', password: 'guess' }).expect(401);
     }
     await request(strict).post('/api/auth/login').send({ email: 'asha@example.com', password: 'guess' }).expect(429);
-});
-
-test('Google sign-in makes an account, and signs the same person in again', async () => {
-    const credential = await google.sign('g-123', { email: 'Meera@gmail.com', name: 'Meera' });
-    const first = await request(app).post('/api/auth/google').send({ credential }).expect(201);
-    assert.equal(first.body.user.email, 'meera@gmail.com');
-    assert.equal(first.body.user.displayName, 'Meera');
-    const again = await request(app).post('/api/auth/google').send({ credential: await google.sign('g-123') }).expect(200);
-    assert.equal(again.body.user.uid, first.body.user.uid);
-    // No password was set, so the password form points to Google.
-    const login = await request(app).post('/api/auth/login').send({ email: 'meera@gmail.com', password: PASSWORD }).expect(401);
-    assert.match(login.body.message, /Google/);
-});
-
-test('Google sign-in never takes over a password account with the same email', async () => {
-    // Anyone can sign up with any email, so the password account may not be this person's.
-    const asha = await as('asha');
-    const res = await request(app)
-        .post('/api/auth/google')
-        .send({ credential: await google.sign('g-asha', { email: 'asha@example.com' }) })
-        .expect(409);
-    assert.match(res.body.message, /password/);
-    const stored = await mongoose.model('User').findById(asha.uid).select('+googleId').lean();
-    assert.equal(stored.googleId, undefined);
-    await request(app).post('/api/auth/login').send({ email: 'asha@example.com', password: PASSWORD }).expect(200);
-});
-
-test('Google answers for another app, unverified emails and fakes are refused', async () => {
-    await request(app).post('/api/auth/google').send({ credential: await google.sign('g-1', { audience: 'other.apps.googleusercontent.com' }) }).expect(401);
-    await request(app).post('/api/auth/google').send({ credential: await google.sign('g-2', { emailVerified: false }) }).expect(401);
-    const forger = await makeGoogle();
-    await request(app).post('/api/auth/google').send({ credential: await forger.sign('g-3') }).expect(401);
-    await request(app).post('/api/auth/google').send({}).expect(401);
-    assert.equal(await mongoose.model('User').countDocuments(), 0);
-});
-
-test('without a Google client ID, Google sign-in is off', async () => {
-    const noGoogle = createApp({ ...config, googleClientId: '' });
-    await request(noGoogle).post('/api/auth/google').send({ credential: 'x' }).expect(404);
 });
 
 test('a profile can be renamed, and nothing else changed through it', async () => {

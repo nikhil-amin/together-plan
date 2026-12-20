@@ -10,11 +10,10 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Loader2, UserCircle, CalendarIcon, LogOut, Trash2, Edit3 } from 'lucide-react';
-import { updateUserProfile, signOut } from '@/lib/firebase/auth';
-import { updateWeddingSession, leaveWeddingSession, deleteWeddingSession } from '@/lib/firebase/firestore';
+import { signOut } from '@/lib/auth';
+import { updateMe, updateWedding, leaveWedding, deleteWedding } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
-import { Timestamp } from 'firebase/firestore';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { format } from 'date-fns';
@@ -33,13 +32,13 @@ import {
 
 
 export default function SettingsPage() {
-  const { user, loading: authLoading } = useAuth();
-  const { weddingSession, loadingSession, setWeddingSession } = useWedding(); // Removed refreshWeddingSession
+  const { user, loading: authLoading, refreshUser } = useAuth();
+  const { weddingSession, loadingSession, setWeddingSession, refresh } = useWedding();
   const { toast } = useToast();
   const router = useRouter();
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
-  const [newWeddingDate, setNewWeddingDate] = useState<Date | undefined>(weddingSession?.weddingDate.toDate());
+  const [newWeddingDate, setNewWeddingDate] = useState<Date | undefined>(weddingSession?.weddingDate);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingWedding, setIsSavingWedding] = useState(false);
 
@@ -60,11 +59,11 @@ export default function SettingsPage() {
     if (!user) return;
     setIsSavingProfile(true);
     try {
-      await updateUserProfile(user.uid, { displayName });
-      // AuthContext will update reactively
+      await updateMe({ displayName });
+      await refreshUser();
       toast({ title: 'Profile Updated', description: 'Your display name has been updated.' });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: `Failed to update profile: ${error.message}` });
+    } catch (error) {
+      toast({ variant: 'destructive', title: 'Error', description: `Failed to update profile: ${(error as Error).message}` });
     } finally {
       setIsSavingProfile(false);
     }
@@ -77,11 +76,11 @@ export default function SettingsPage() {
     }
     setIsSavingWedding(true);
     try {
-      await updateWeddingSession(weddingSession.id, { weddingDate: Timestamp.fromDate(newWeddingDate) });
-      // WeddingContext will update reactively due to its snapshot listener
+      await updateWedding(weddingSession.id, { weddingDate: newWeddingDate });
+      await refresh();
       toast({ title: 'Wedding Date Updated', description: 'Your wedding date has been changed.' });
-    } catch (error: any) {
-       toast({ variant: 'destructive', title: 'Error', description: `Failed to update wedding date: ${error.message}` });
+    } catch (error) {
+       toast({ variant: 'destructive', title: 'Error', description: `Failed to update wedding date: ${(error as Error).message}` });
     } finally {
       setIsSavingWedding(false);
     }
@@ -94,13 +93,13 @@ export default function SettingsPage() {
         return;
     }
     try {
-        await leaveWeddingSession(weddingSession.id, user.uid);
+        await leaveWedding(weddingSession.id);
         setWeddingSession(null); // Clear context immediately
-        await updateUserProfile(user.uid, { activeWeddingId: null }); // Clear on user profile
+        await refreshUser();
         toast({title: "Left Session", description: "You have left the wedding session."});
-        router.push('/welcome'); // AuthContext & WeddingContext will update, triggering layout redirect too
-    } catch (error: any) {
-        toast({variant: 'destructive', title: "Error Leaving", description: error.message});
+        router.push('/welcome');
+    } catch (error) {
+        toast({variant: 'destructive', title: "Error Leaving", description: (error as Error).message});
     }
   };
 
@@ -111,16 +110,14 @@ export default function SettingsPage() {
         return;
     }
     try {
-        // Clear activeWeddingId for all partners first
-        for (const partnerId of weddingSession.partnerIds) {
-            await updateUserProfile(partnerId, { activeWeddingId: null });
-        }
-        await deleteWeddingSession(weddingSession.id);
+        // The API deletes the plan's tasks too and takes it off both partners' profiles.
+        await deleteWedding(weddingSession.id);
         setWeddingSession(null); // Clear context immediately
+        await refreshUser();
         toast({title: "Session Deleted", description: "The wedding session has been deleted."});
-        router.push('/welcome'); // AuthContext & WeddingContext will update, triggering layout redirect too
-    } catch (error: any) {
-        toast({variant: 'destructive', title: "Error Deleting", description: error.message});
+        router.push('/welcome');
+    } catch (error) {
+        toast({variant: 'destructive', title: "Error Deleting", description: (error as Error).message});
     }
   };
 
@@ -181,7 +178,7 @@ export default function SettingsPage() {
                     mode="single"
                     selected={newWeddingDate}
                     onSelect={setNewWeddingDate}
-                    initialFocus
+                    autoFocus
                     disabled={(date) => date < new Date(new Date().setHours(0,0,0,0)) }
                   />
                 </PopoverContent>
@@ -195,7 +192,7 @@ export default function SettingsPage() {
           )}
         </CardContent>
         <CardFooter>
-          <Button onClick={handleWeddingDateChange} disabled={isSavingWedding || newWeddingDate?.getTime() === weddingSession.weddingDate.toMillis()}>
+          <Button onClick={handleWeddingDateChange} disabled={isSavingWedding || newWeddingDate?.getTime() === weddingSession.weddingDate.getTime()}>
              {isSavingWedding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Wedding Date
           </Button>

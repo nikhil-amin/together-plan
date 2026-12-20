@@ -18,7 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { CalendarIcon, Loader2 } from 'lucide-react';
-import { createWeddingSession } from '@/lib/firebase/firestore';
+import { createWedding } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 // Removed useWedding import as refreshWeddingSession is no longer called directly
 import { useToast } from '@/hooks/use-toast';
@@ -27,12 +27,12 @@ import { useState } from 'react';
 
 const formSchema = z.object({
   weddingDate: z.date({
-    required_error: 'Wedding date is required.',
+    error: 'Wedding date is required.',
   }),
 });
 
 export function CreateWeddingForm() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   // const { refreshWeddingSession } = useWedding(); // Removed
   const { toast } = useToast();
   const router = useRouter(); // router can be kept if future redirects are needed here
@@ -52,16 +52,11 @@ export function CreateWeddingForm() {
     }
     setIsSubmitting(true);
     try {
-      // createWeddingSession updates the user's activeWeddingId in Firestore.
-      // AuthContext will detect this change via its onSnapshot listener for the user document.
-      // This will update the user object in AuthContext.
-      // WeddingContext, which depends on user.activeWeddingId, will then update its own listeners
-      // to fetch the new wedding session.
-      await createWeddingSession(user.uid, values.weddingDate);
-      // await refreshWeddingSession(); // REMOVED - Rely on reactive updates from contexts
+      // The API makes this the person's active plan; loading the profile again shows it,
+      // and the app layout then moves on to the dashboard.
+      await createWedding(values.weddingDate);
+      await refreshUser();
       toast({ title: 'Success!', description: `Wedding session created for ${format(values.weddingDate, "PPP")}.` });
-      // The redirect to /dashboard should now be handled automatically by AppLayoutContent
-      // once AuthContext and WeddingContext have updated.
     } catch (error: any) {
       toast({ variant: 'destructive', title: 'Failed to create wedding', description: error.message });
       setIsSubmitting(false); // Only set to false on error, success will navigate away
@@ -104,7 +99,7 @@ export function CreateWeddingForm() {
                     selected={field.value}
                     onSelect={field.onChange}
                     disabled={(date) => date < new Date(new Date().setHours(0,0,0,0)) } // Disable past dates
-                    initialFocus
+                    autoFocus
                   />
                 </PopoverContent>
               </Popover>

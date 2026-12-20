@@ -14,7 +14,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { findWeddingSessionByShareCode, joinWeddingSession } from '@/lib/firebase/firestore';
+import { joinWedding } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 // Removed useWedding import as refreshWeddingSession is no longer called directly
 import { useToast } from '@/hooks/use-toast';
@@ -27,7 +27,7 @@ const formSchema = z.object({
 });
 
 export function JoinWeddingForm() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   // const { refreshWeddingSession } = useWedding(); // Removed
   const { toast } = useToast();
   const router = useRouter(); // router can be kept if future redirects are needed here
@@ -47,19 +47,10 @@ export function JoinWeddingForm() {
     }
     setIsSubmitting(true);
     try {
-      const sessionToJoin = await findWeddingSessionByShareCode(values.shareCode.toUpperCase());
-      if (!sessionToJoin) {
-        toast({ variant: 'destructive', title: 'Not Found', description: 'Invalid share code. Please check and try again.' });
-        setIsSubmitting(false);
-        return;
-      }
-      // joinWeddingSession updates the user's activeWeddingId in Firestore.
-      // AuthContext will detect this change.
-      // WeddingContext will then react to the updated user object.
-      await joinWeddingSession(sessionToJoin.id, user.uid);
-      // await refreshWeddingSession(); // REMOVED - Rely on reactive updates
+      // The API checks the code, adds this person and makes it their active plan.
+      await joinWedding(values.shareCode);
+      await refreshUser();
       toast({ title: 'Success!', description: 'You have joined the wedding session.' });
-      // Redirect to dashboard should be handled by AppLayoutContent
     } catch (error: any) {
       toast({ variant: 'destructive', title: 'Failed to join wedding', description: error.message });
       setIsSubmitting(false);

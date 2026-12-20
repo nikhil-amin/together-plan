@@ -4,52 +4,22 @@ import { useState, useMemo } from 'react';
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useWedding } from '@/contexts/WeddingContext';
-import { useAuth } from '@/contexts/AuthContext';
-import type { Task } from '@/lib/types';
 import { Loader2, ListChecks } from 'lucide-react';
-import { onSnapshot, query, collection, where, orderBy } from 'firebase/firestore';
-import { db } from '@/lib/firebase/config';
-import { useEffect } from 'react';
 import { format, isSameDay } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 
 export default function CalendarPage() {
   const [date, setDate] = useState<Date | undefined>(new Date());
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [isLoadingTasks, setIsLoadingTasks] = useState(true);
-  const { weddingSession, loadingSession } = useWedding();
-  const { user } = useAuth();
-  
-  useEffect(() => {
-    if (!weddingSession || !user) return;
-
-    setIsLoadingTasks(true);
-    const q = query(
-      collection(db, 'tasks'), 
-      where('weddingId', '==', weddingSession.id),
-      orderBy('deadline', 'asc')
-    );
-
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const fetchedTasks = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
-      setTasks(fetchedTasks);
-      setIsLoadingTasks(false);
-    }, (error) => {
-      console.error("Error fetching tasks:", error);
-      setIsLoadingTasks(false);
-    });
-
-    return () => unsubscribe();
-  }, [weddingSession, user]);
+  const { loadingSession, tasks, loadingTasks: isLoadingTasks } = useWedding();
 
   const tasksOnSelectedDate = useMemo(() => {
     if (!date) return [];
-    return tasks.filter(task => isSameDay(task.deadline.toDate(), date));
+    return tasks.filter(task => isSameDay(task.deadline, date));
   }, [date, tasks]);
 
   const highlightedDays = useMemo(() => {
-    return tasks.map(task => task.deadline.toDate());
+    return tasks.map(task => task.deadline);
   }, [tasks]);
 
   if (loadingSession) {

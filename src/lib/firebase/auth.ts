@@ -4,74 +4,34 @@ import {
   signOut as firebaseSignOut,
   GoogleAuthProvider,
   signInWithPopup,
-  updateProfile as firebaseUpdateProfile,
-  type User as FirebaseUser,
+  updateProfile,
+  type Auth,
 } from 'firebase/auth';
-import { auth, db } from './config';
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
-import type { UserProfile } from '@/lib/types';
+import { auth } from './config';
+import { getMe, updateMe } from '@/lib/api';
 
-const googleProvider = new GoogleAuthProvider();
+function requireAuth(): Auth {
+  if (!auth) throw new Error("Sign-in isn't set up yet. The Firebase settings are missing.");
+  return auth;
+}
 
-export const signUpWithEmail = async (email: string, password_1: string, displayName: string) => {
-  const userCredential = await createUserWithEmailAndPassword(auth, email, password_1);
-  const firebaseUser = userCredential.user;
-  await firebaseUpdateProfile(firebaseUser, { displayName });
-
-  const userProfile: UserProfile = {
-    uid: firebaseUser.uid,
-    email: firebaseUser.email,
-    displayName: displayName,
-    photoURL: firebaseUser.photoURL,
-    activeWeddingId: null,
-  };
-  await setDoc(doc(db, 'users', firebaseUser.uid), userProfile);
-  return userProfile;
+export const signUpWithEmail = async (email: string, password: string, displayName: string) => {
+  const { user } = await createUserWithEmailAndPassword(requireAuth(), email, password);
+  await updateProfile(user, { displayName });
+  await getMe(); // makes the profile
+  return updateMe({ displayName });
 };
 
-export const signInWithEmail = async (email: string, password_1: string) => {
-  const userCredential = await signInWithEmailAndPassword(auth, email, password_1);
-  const userDoc = await getDoc(doc(db, 'users', userCredential.user.uid));
-  return userDoc.data() as UserProfile;
+export const signInWithEmail = async (email: string, password: string) => {
+  await signInWithEmailAndPassword(requireAuth(), email, password);
+  return getMe();
 };
 
 export const signInWithGoogle = async () => {
-  const result = await signInWithPopup(auth, googleProvider);
-  const firebaseUser = result.user;
-  const userRef = doc(db, 'users', firebaseUser.uid);
-  const userSnap = await getDoc(userRef);
-
-  if (!userSnap.exists()) {
-    const newUserProfile: UserProfile = {
-      uid: firebaseUser.uid,
-      email: firebaseUser.email,
-      displayName: firebaseUser.displayName,
-      photoURL: firebaseUser.photoURL,
-      activeWeddingId: null,
-    };
-    await setDoc(userRef, newUserProfile);
-    return newUserProfile;
-  }
-  return userSnap.data() as UserProfile;
+  await signInWithPopup(requireAuth(), new GoogleAuthProvider());
+  return getMe();
 };
 
 export const signOut = async () => {
-  await firebaseSignOut(auth);
-};
-
-export const getCurrentUser = (): FirebaseUser | null => {
-  return auth.currentUser;
-};
-
-export const updateUserProfile = async (uid: string, data: Partial<UserProfile>) => {
-  const userRef = doc(db, 'users', uid);
-  await updateDoc(userRef, data);
-  const updatedUserSnap = await getDoc(userRef);
-  return updatedUserSnap.data() as UserProfile;
-};
-
-export const getUserProfile = async (uid: string): Promise<UserProfile | null> => {
-  const userRef = doc(db, 'users', uid);
-  const userSnap = await getDoc(userRef);
-  return userSnap.exists() ? (userSnap.data() as UserProfile) : null;
+  if (auth) await firebaseSignOut(auth);
 };

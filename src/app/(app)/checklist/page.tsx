@@ -1,12 +1,13 @@
 
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
-import type { Task, UserProfile } from '@/lib/types';
+import { Suspense, useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'next/navigation';
+import type { Task } from '@/lib/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWedding } from '@/contexts/WeddingContext';
-import { deleteTask } from '@/lib/firebase/firestore';
-import { getUserProfile } from '@/lib/firebase/auth';
+import { deleteTask } from '@/lib/api';
+import { filterTasks, type TaskFilter } from '@/lib/tasks';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Loader2, Filter, ListChecks } from 'lucide-react';
 import { TaskItem } from '@/components/tasks/TaskItem';
@@ -19,78 +20,42 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { onSnapshot, query, collection, where, orderBy } from 'firebase/firestore';
-import { db } from '@/lib/firebase/config';
 import { useToast } from '@/hooks/use-toast';
 
-type TaskFilter = "all" | "my_tasks" | "completed" | "pending" | "overdue";
+const FILTERS: TaskFilter[] = ['all', 'my_tasks', 'pending', 'completed', 'overdue', 'today'];
 
+// useSearchParams needs a Suspense boundary in a statically exported page.
 export default function ChecklistPage() {
+  return (
+    <Suspense>
+      <Checklist />
+    </Suspense>
+  );
+}
+
+function Checklist() {
   const { user } = useAuth();
-  const { weddingSession, loadingSession } = useWedding();
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [isLoadingTasks, setIsLoadingTasks] = useState(true);
+  const { weddingSession, loadingSession, tasks, loadingTasks: isLoadingTasks, partners, refresh } = useWedding();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | undefined>(undefined);
-  const [partners, setPartners] = useState<UserProfile[]>([]);
-  const [filter, setFilter] = useState<TaskFilter>("all");
+  const searchParams = useSearchParams();
+  const [filter, setFilter] = useState<TaskFilter>('all');
   const { toast } = useToast();
 
-  // Effect for fetching tasks
+  // Links like /checklist?filter=today (from the dashboard) open with that filter.
   useEffect(() => {
-    if (!weddingSession || !user) return;
-
-    setIsLoadingTasks(true);
-    const q = query(
-      collection(db, 'tasks'), 
-      where('weddingId', '==', weddingSession.id),
-      orderBy('deadline', 'asc')
-    );
-
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const fetchedTasks = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
-      setTasks(fetchedTasks);
-      setIsLoadingTasks(false);
-    }, (error) => {
-      console.error("Error fetching tasks:", error);
-      toast({variant: "destructive", title: "Error", description: "Could not load tasks."});
-      setIsLoadingTasks(false);
-    });
-
-    return () => unsubscribe();
-  }, [weddingSession, user, toast]);
-
-  // Effect for fetching partner profiles, depends on weddingSession.partnerIds
-  useEffect(() => {
-    if (!weddingSession || !weddingSession.partnerIds || weddingSession.partnerIds.length === 0) {
-      setPartners([]);
-      return;
-    }
-
-    const fetchPartners = async () => {
-      try {
-        const partnerProfiles = await Promise.all(
-          weddingSession.partnerIds.map(uid => getUserProfile(uid))
-        );
-        setPartners(partnerProfiles.filter(p => p !== null) as UserProfile[]);
-      } catch (error) {
-        console.error("Error fetching partner profiles:", error);
-        toast({variant: "destructive", title: "Error", description: "Could not load partner details."});
-        setPartners([]); // Reset or handle error state
-      }
-    };
-    
-    fetchPartners();
-  }, [weddingSession?.partnerIds, toast]); // More specific dependency
-
+    const requested = searchParams.get('filter') as TaskFilter | null;
+    if (requested && FILTERS.includes(requested)) setFilter(requested);
+  }, [searchParams]);
 
   const handleDeleteTask = async (taskId: string) => {
-    if (!confirm('Are you sure you want to delete this task?')) return;
+    if (!weddingSession || !confirm('Are you sure you want to delete this task?')) return;
     try {
-      await deleteTask(taskId);
+      await deleteTask(weddingSession.id, taskId);
+      void refresh();
       toast({ title: 'Task Deleted', description: 'The task has been successfully deleted.' });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: `Failed to delete task: ${error.message}` });
+    } catch (error) {
+      toast({ variant: 'destructive', title: 'Error', description: `Failed to delete task: ${(error as Error).message}` });
     }
   };
 
@@ -104,25 +69,7 @@ export default function ChecklistPage() {
     setIsFormOpen(true);
   };
   
-  const filteredTasks = useMemo(() => {
-    return tasks.filter(task => {
-        const isOverdue = task.status !== 'completed' && task.deadline.toDate() < new Date() && !isSameDay(task.deadline.toDate(), new Date());
-        switch (filter) {
-            case 'my_tasks': return task.assignedTo.includes(user?.uid || '');
-            case 'completed': return task.status === 'completed';
-            case 'pending': return task.status === 'pending' && !isOverdue;
-            case 'overdue': return isOverdue;
-            default: return true; // 'all'
-        }
-    });
-  }, [tasks, filter, user]);
-
-  const isSameDay = (date1: Date, date2: Date) => {
-    return date1.getFullYear() === date2.getFullYear() &&
-           date1.getMonth() === date2.getMonth() &&
-           date1.getDate() === date2.getDate();
-  };
-
+  const filteredTasks = useMemo(() => filterTasks(tasks, filter, user?.uid), [tasks, filter, user]);
 
   if (loadingSession || (isLoadingTasks && tasks.length === 0 && !weddingSession)) {
     return (
@@ -149,6 +96,7 @@ export default function ChecklistPage() {
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="completed">Completed</SelectItem>
               <SelectItem value="overdue">Overdue</SelectItem>
+              <SelectItem value="today">Due today</SelectItem>
             </SelectContent>
           </Select>
           <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>

@@ -22,12 +22,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { CalendarIcon, Loader2 } from 'lucide-react';
-import type { Task, TaskStatus, UserProfile } from '@/lib/types';
-import { createTask, updateTask } from '@/lib/firebase/firestore';
+import type { Task, UserProfile } from '@/lib/types';
+import { createTask, updateTask } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWedding } from '@/contexts/WeddingContext';
 import { useToast } from '@/hooks/use-toast';
-import { Timestamp } from 'firebase/firestore';
 import { useEffect, useState, useMemo } from 'react';
 
 interface TaskFormProps {
@@ -39,16 +38,16 @@ interface TaskFormProps {
 const taskFormSchema = z.object({
   title: z.string().min(3, { message: 'Title must be at least 3 characters.' }),
   description: z.string().optional(),
-  deadline: z.date({ required_error: 'Deadline is required.' }),
+  deadline: z.date({ error: 'Deadline is required.' }),
   assignedTo: z.array(z.string()).min(1, { message: 'Assign task to at least one person.' }),
-  status: z.enum(['pending', 'completed', 'overdue']).default('pending'),
+  status: z.enum(['pending', 'completed']),
 });
 
 type TaskFormValues = z.infer<typeof taskFormSchema>;
 
 export function TaskForm({ task, onFormSubmit, partners }: TaskFormProps) {
   const { user } = useAuth();
-  const { weddingSession } = useWedding();
+  const { weddingSession, refresh } = useWedding();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -58,7 +57,7 @@ export function TaskForm({ task, onFormSubmit, partners }: TaskFormProps) {
       ? {
           title: task.title,
           description: task.description || '',
-          deadline: task.deadline.toDate(),
+          deadline: task.deadline,
           assignedTo: task.assignedTo,
           status: task.status,
         }
@@ -76,7 +75,7 @@ export function TaskForm({ task, onFormSubmit, partners }: TaskFormProps) {
         form.reset({
             title: task.title,
             description: task.description || '',
-            deadline: task.deadline.toDate(),
+            deadline: task.deadline,
             assignedTo: task.assignedTo,
             status: task.status,
         });
@@ -99,21 +98,15 @@ export function TaskForm({ task, onFormSubmit, partners }: TaskFormProps) {
     }
     setIsSubmitting(true);
 
-    const taskData = {
-      ...values,
-      deadline: Timestamp.fromDate(values.deadline),
-      weddingId: weddingSession.id,
-      createdBy: user.uid,
-    };
-
     try {
       if (task) {
-        await updateTask(task.id, taskData);
+        await updateTask(weddingSession.id, task.id, values);
         toast({ title: 'Task Updated!', description: `"${values.title}" has been updated.` });
       } else {
-        await createTask(taskData as Omit<Task, 'id' | 'createdAt' | 'lastUpdatedAt'>);
+        await createTask(weddingSession.id, values);
         toast({ title: 'Task Created!', description: `"${values.title}" has been added.` });
       }
+      void refresh();
       onFormSubmit();
       form.reset( task ? {} : {
         title: '',
@@ -122,8 +115,8 @@ export function TaskForm({ task, onFormSubmit, partners }: TaskFormProps) {
         assignedTo: user ? [user.uid] : [],
         status: 'pending',
       });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } catch (error) {
+      toast({ variant: 'destructive', title: 'Error', description: (error as Error).message });
     } finally {
       setIsSubmitting(false);
     }
@@ -205,7 +198,7 @@ export function TaskForm({ task, onFormSubmit, partners }: TaskFormProps) {
                       selected={field.value}
                       onSelect={field.onChange}
                        disabled={(date) => date < new Date(new Date().setHours(0,0,0,0)) }
-                      initialFocus
+                      autoFocus
                     />
                   </PopoverContent>
                 </Popover>
@@ -266,10 +259,6 @@ export function TaskForm({ task, onFormSubmit, partners }: TaskFormProps) {
                   <SelectContent>
                     <SelectItem value="pending">Pending</SelectItem>
                     <SelectItem value="completed">Completed</SelectItem>
-                    {/* Overdue is usually a calculated state, not manually set.
-                        If you need to manually set it, keep it. Otherwise, consider removing.
-                        For now, keeping it as per existing schema. */}
-                    <SelectItem value="overdue">Overdue</SelectItem>
                   </SelectContent>
                 </Select>
                 <FormMessage />

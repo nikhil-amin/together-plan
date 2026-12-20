@@ -13,7 +13,8 @@ function AppLayoutContent({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const { weddingSession, loadingSession } = useWedding();
   const router = useRouter();
-  const pathname = usePathname(); // Get current pathname
+  // With trailingSlash on, the path can come back as /welcome/; compare without the slash.
+  const pathname = (usePathname() || '/').replace(/(.)\/$/, '$1');
 
   useEffect(() => {
     if (authLoading) return; 

@@ -6,10 +6,12 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { format, differenceInDays, isPast } from 'date-fns';
+import { format, differenceInCalendarDays } from 'date-fns';
 import { Edit2, Trash2, User, Users, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { updateTask } from '@/lib/firebase/firestore';
+import { updateTask } from '@/lib/api';
+import { effectiveStatus as statusOf } from '@/lib/tasks';
+import { useWedding } from '@/contexts/WeddingContext';
 import { useToast } from '@/hooks/use-toast';
 
 interface TaskItemProps {
@@ -22,16 +24,18 @@ interface TaskItemProps {
 
 export function TaskItem({ task, onEdit, onDelete, currentUserId, partners }: TaskItemProps) {
   const { toast } = useToast();
-  const daysLeft = differenceInDays(task.deadline.toDate(), new Date());
-  const isOverdue = isPast(task.deadline.toDate()) && task.status !== 'completed';
-  const effectiveStatus = isOverdue ? 'overdue' : task.status;
+  const { refresh } = useWedding();
+  const daysLeft = differenceInCalendarDays(task.deadline, new Date());
+  const effectiveStatus = statusOf(task);
+  const isOverdue = effectiveStatus === 'overdue';
 
   const handleStatusChange = async (completed: boolean) => {
     try {
-      await updateTask(task.id, { status: completed ? 'completed' : 'pending' });
+      await updateTask(task.weddingId, task.id, { status: completed ? 'completed' : 'pending' });
+      void refresh();
       toast({ title: 'Task Updated', description: `Task "${task.title}" marked as ${completed ? 'completed' : 'pending'}.` });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: `Failed to update task: ${error.message}` });
+    } catch (error) {
+      toast({ variant: 'destructive', title: 'Error', description: `Failed to update task: ${(error as Error).message}` });
     }
   };
   
@@ -98,7 +102,7 @@ export function TaskItem({ task, onEdit, onDelete, currentUserId, partners }: Ta
             "font-medium",
             isOverdue ? "text-destructive" : daysLeft < 3 ? "text-amber-600" : "text-foreground/80"
           )}>
-            Due: {format(task.deadline.toDate(), 'dd MMM, yyyy')}
+            Due: {format(task.deadline, 'dd MMM, yyyy')}
           </span>
           <span className={cn(
             "font-semibold",

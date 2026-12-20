@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// TogetherPlan keeps its data in MongoDB Atlas now, through its own API, and the app no longer
+// uses Firestore. These rules close Firestore to every browser, so the data left from the
+// first version can't be read or changed by anyone signed in to the app.
+// Publish them in Firebase console > Firestore Database > Rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

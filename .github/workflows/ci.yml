@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        # Docker Hub's official mongo image from AWS's public mirror: same image, and the
+        # Docker Hub pull limit on shared runners can't fail the job.
+        image: public.ecr.aws/docker/library/mongo:8
+        ports:
+          - 27017:27017
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm test
+        env:
+          MONGO_TEST_URL: mongodb://127.0.0.1:27017/togetherplan-test
+      - run: npm audit --omit=dev --audit-level=high
+
+  site:
+    name: Site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build the static site
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          # Stand-ins: the build only needs values to be there. deploy.sh builds with the real ones.
+          NEXT_PUBLIC_API_URL: https://example.execute-api.ap-southeast-2.amazonaws.com
+          NEXT_PUBLIC_FIREBASE_API_KEY: ci-stand-in
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-stand-in.firebaseapp.com
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-stand-in
+          NEXT_PUBLIC_FIREBASE_APP_ID: ci-stand-in
+      - run: test -f out/index.html && test -f out/checklist/index.html && test -f out/404.html
+      - run: npm audit --omit=dev --audit-level=high
+
+  infra:
+    name: AWS setup (CDK and deploy scripts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            api/package-lock.json
+            infra/package-lock.json
+      # The CDK bundles the API for Lambda, so the API's packages are needed too.
+      - run: npm ci
+        working-directory: api
+      - run: npm ci
+        working-directory: infra
+      - run: npm run typecheck
+        working-directory: infra
+      - run: npm test
+        working-directory: infra
+      - run: npm audit --audit-level=high
+        working-directory: infra
+      - name: Test the deploy scripts against a pretend AWS account
+        run: bash deploy/test/run-tests.sh

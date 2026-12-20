@@ -1,39 +1,41 @@
-import type { Timestamp } from 'firebase/firestore';
-
 export interface UserProfile {
   uid: string;
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
-  activeWeddingId?: string | null;
+  activeWeddingId: string | null;
 }
 
 export interface WeddingSession {
   id: string;
-  weddingDate: Timestamp;
+  weddingDate: Date;
   ownerId: string;
   partnerIds: string[];
-  shareCode?: string; // Optional, can be generated if needed for joining
-  createdAt: Timestamp;
+  shareCode: string;
+  createdAt: Date;
 }
 
-export type TaskStatus = 'pending' | 'completed' | 'overdue';
+/** What the API stores. "Overdue" is worked out from the deadline, see lib/tasks.ts. */
+export type TaskStatus = 'pending' | 'completed';
 
 export interface Task {
   id: string;
   weddingId: string;
   title: string;
-  description?: string;
-  assignedTo: string[]; // Array of user UIDs
-  deadline: Timestamp;
+  description: string;
+  assignedTo: string[]; // user ids
+  deadline: Date;
   status: TaskStatus;
-  createdBy: string; // UID of user who created the task
-  createdAt: Timestamp;
-  lastUpdatedAt: Timestamp;
+  createdBy: string;
+  createdAt: Date;
+  lastUpdatedAt: Date;
 }
 
-export interface Vendor {
-  name: string;
-  description: string;
-  contactInfo: string;
+/** The task fields the app can set. */
+export interface TaskInput {
+  title: string;
+  description?: string;
+  deadline: Date;
+  assignedTo: string[];
+  status?: TaskStatus;
 }

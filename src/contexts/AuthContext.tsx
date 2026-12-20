@@ -1,17 +1,19 @@
-
 'use client';
 
-import type { User as FirebaseUser } from 'firebase/auth';
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { auth, db } from '@/lib/firebase/config';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '@/lib/firebase/config';
+import { getMe } from '@/lib/api';
 import type { UserProfile } from '@/lib/types';
-import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore'; // Added onSnapshot
-import { useRouter } from 'next/navigation';
 
 interface AuthContextType {
+  /** The signed-in person's profile, or null when signed out. */
   user: UserProfile | null;
   loading: boolean;
+  /** Set when signed in but the profile couldn't be loaded, such as when the API is down. */
+  error: string | null;
+  /** Loads the profile again, after a change such as making or leaving a plan. */
+  refreshUser: () => Promise<void>;
   isAuthenticating: boolean;
   setIsAuthenticating: (isAuthenticating: boolean) => void;
 }
@@ -21,75 +23,42 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
-  // useRouter is not directly used in this effect, but kept for context if needed elsewhere.
-  // const router = useRouter(); 
+
+  const refreshUser = useCallback(async () => {
+    if (!auth?.currentUser) {
+      setUser(null);
+      return;
+    }
+    try {
+      setUser(await getMe());
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load your profile.');
+    }
+  }, []);
 
   useEffect(() => {
-    let userDocUnsubscribe: (() => void) | undefined;
-
-    const authUnsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
-      // Clean up previous user document listener if any
-      if (userDocUnsubscribe) {
-        userDocUnsubscribe();
-        userDocUnsubscribe = undefined;
-      }
-
-      if (firebaseUser && db) { // Ensure db is initialized
-        const userRef = doc(db, 'users', firebaseUser.uid);
-        // Set loading true while we subscribe and get initial user doc
-        // This helps manage state if user doc takes time to load/confirm
-        setLoading(true); 
-
-        userDocUnsubscribe = onSnapshot(userRef,
-          (docSnap) => {
-            if (docSnap.exists()) {
-              setUser(docSnap.data() as UserProfile);
-            } else {
-              // This case implies user is authenticated with Firebase Auth,
-              // but their profile document in Firestore is missing.
-              // This should ideally be handled by signUp/signInWithGoogle creating the document.
-              // If it's missing post-signup, it's an inconsistent state.
-              // For robustness, provide a minimal profile based on Firebase Auth data.
-              console.warn(`Firestore user profile for UID ${firebaseUser.uid} not found. Using minimal profile from Auth.`);
-              const minimalProfile: UserProfile = {
-                uid: firebaseUser.uid,
-                email: firebaseUser.email,
-                displayName: firebaseUser.displayName,
-                photoURL: firebaseUser.photoURL,
-                activeWeddingId: null, // Critical: default to null if no Firestore doc
-              };
-              setUser(minimalProfile);
-              // Optionally, try to create the doc here if it's truly missing and should exist
-              // setDoc(userRef, minimalProfile).catch(e => console.error("Error creating missing user profile in AuthContext:", e));
-            }
-            setLoading(false); // Profile loaded or determined missing
-            setIsAuthenticating(false); // Auth process complete
-          },
-          (error) => {
-            console.error("Error listening to user document:", error);
-            setUser(null);
-            setLoading(false);
-            setIsAuthenticating(false);
-          }
-        );
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
+    return onAuthStateChanged(auth, async (firebaseUser) => {
+      setLoading(true);
+      if (firebaseUser) {
+        await refreshUser();
       } else {
         setUser(null);
-        setLoading(false);
-        setIsAuthenticating(false);
+        setError(null);
       }
+      setLoading(false);
+      setIsAuthenticating(false);
     });
-
-    return () => {
-      authUnsubscribe();
-      if (userDocUnsubscribe) {
-        userDocUnsubscribe();
-      }
-    };
-  }, []); // Empty dependency array: onAuthStateChanged and onSnapshot manage their own lifecycles
+  }, [refreshUser]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, isAuthenticating, setIsAuthenticating }}>
+    <AuthContext.Provider value={{ user, loading, error, refreshUser, isAuthenticating, setIsAuthenticating }}>
       {children}
     </AuthContext.Provider>
   );
@@ -102,4 +71,3 @@ export const useAuth = () => {
   }
   return context;
 };
-    

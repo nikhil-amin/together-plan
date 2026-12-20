@@ -1,0 +1,30 @@
+{
+  "name": "together-plan-api",
+  "version": "1.0.0",
+  "description": "REST API for TogetherPlan: shared wedding plans, checklists and deadlines for two people.",
+  "main": "src/index.js",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test --test-concurrency=1"
+  },
+  "author": "Nikhil Amin",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jose": "^6.3.1",
+    "mongoose": "^9.13.6",
+    "serverless-http": "^4.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "supertest": "^7.3.2"
+  }
+}

@@ -5,57 +5,16 @@ import { useWedding } from '@/contexts/WeddingContext';
 import { Countdown } from '@/components/dashboard/Countdown';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ListChecks, CalendarDays, Bell, Settings, Loader2, Sparkles, Users, AlertTriangle } from 'lucide-react';
+import { ListChecks, CalendarDays, Settings, Loader2, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { useEffect, useState, useMemo } from 'react';
-import type { Task } from '@/lib/types';
-import { useAuth } from '@/contexts/AuthContext';
-import { onSnapshot, query, collection, where, orderBy } from 'firebase/firestore';
-import { db } from '@/lib/firebase/config';
-import { format, isSameDay, isPast } from 'date-fns';
+import { useMemo } from 'react';
+import { filterTasks, summarize } from '@/lib/tasks';
 
 export default function DashboardPage() {
-  const { weddingSession, loadingSession } = useWedding();
-  const { user } = useAuth();
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [isLoadingTasks, setIsLoadingTasks] = useState(true);
+  const { weddingSession, loadingSession, tasks, loadingTasks: isLoadingTasks } = useWedding();
 
-  useEffect(() => {
-    if (!weddingSession || !user) return;
-
-    setIsLoadingTasks(true);
-    const q = query(
-      collection(db, 'tasks'),
-      where('weddingId', '==', weddingSession.id),
-      orderBy('deadline', 'asc')
-    );
-
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const fetchedTasks = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Task));
-      setTasks(fetchedTasks);
-      setIsLoadingTasks(false);
-    }, (error) => {
-      console.error("Error fetching tasks for dashboard:", error);
-      setIsLoadingTasks(false);
-    });
-
-    return () => unsubscribe();
-  }, [weddingSession, user]);
-
-  const taskSummary = useMemo(() => {
-    const total = tasks.length;
-    const completed = tasks.filter(task => task.status === 'completed').length;
-    const overdue = tasks.filter(task => task.status !== 'completed' && task.deadline.toDate() < new Date() && !isSameDay(task.deadline.toDate(), new Date())).length;
-    return { total, completed, overdue };
-  }, [tasks]);
-
-  const todayTasks = useMemo(() => {
-    const today = new Date();
-    return tasks.filter(task => 
-      isSameDay(task.deadline.toDate(), today) && task.status !== 'completed'
-    );
-  }, [tasks]);
+  const taskSummary = useMemo(() => summarize(tasks), [tasks]);
+  const todayTasks = useMemo(() => filterTasks(tasks, 'today', undefined), [tasks]);
 
 
   if (loadingSession) {
@@ -78,7 +37,7 @@ export default function DashboardPage() {
     );
   }
   
-  const weddingDate = weddingSession.weddingDate.toDate();
+  const weddingDate = weddingSession.weddingDate;
 
   return (
     <div className="space-y-6 sm:space-y-8">

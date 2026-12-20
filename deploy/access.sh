@@ -12,7 +12,7 @@
 # Levels:
 #   viewer    see the stacks, the API's settings, metrics and logs, and the site's deploys and address
 #   operator  everything a viewer can, plus switch the API off and back on (for an emergency)
-# Neither level can deploy, delete anything, read the secret (the database connection string),
+# Neither level can deploy, delete anything, read the secrets (database connection string, sign-in secret),
 # change IAM or see billing.
 #
 # Each person gets an IAM user called together-plan-NAME with an access key for the AWS CLI. Users like

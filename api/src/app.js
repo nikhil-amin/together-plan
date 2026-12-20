@@ -4,7 +4,9 @@ const helmet = require('helmet');
 const mongoose = require('mongoose');
 
 const { requireAuth } = require('./middleware/auth');
-const { firebaseTokenVerifier } = require('./firebase-token');
+const { tokenService } = require('./tokens');
+const { googleTokenVerifier } = require('./google');
+const authRoutes = require('./routes/auth');
 const meRoutes = require('./routes/me');
 const weddingRoutes = require('./routes/weddings');
 
@@ -15,11 +17,13 @@ mongoose.set('strictQuery', true);
 /**
  * @param {object} config from config.load()
  * @param {object} [options]
- * @param {(token: string) => Promise<object>} [options.verifyToken] for tests: checks a sign-in token
+ * @param {(credential: string) => Promise<object>} [options.verifyGoogle] for tests: checks a Google sign-in
  */
-function createApp(config, { verifyToken } = {}) {
+function createApp(config, { verifyGoogle } = {}) {
     const app = express();
-    const auth = requireAuth(verifyToken ?? firebaseTokenVerifier(config.firebaseProjectId));
+    const tokens = tokenService(config.jwtSecret, config.jwtExpiresIn);
+    const auth = requireAuth(tokens);
+    const google = verifyGoogle ?? (config.googleClientId ? googleTokenVerifier(config.googleClientId) : null);
 
     app.disable('x-powered-by');
     app.set('trust proxy', 1);
@@ -31,6 +35,7 @@ function createApp(config, { verifyToken } = {}) {
         const up = mongoose.connection.readyState === 1;
         res.status(up ? 200 : 503).json({ status: up ? 'ok' : 'db-down' });
     });
+    app.use('/api/auth', authRoutes(config, tokens, google));
     app.use('/api/me', meRoutes(auth));
     app.use('/api/weddings', weddingRoutes(auth, config));
 
@@ -44,6 +49,9 @@ function createApp(config, { verifyToken } = {}) {
         }
         if (err instanceof mongoose.Error.CastError) {
             return res.status(422).json({ message: `Invalid value for ${err.path}.` });
+        }
+        if (err.code === 11000) {
+            return res.status(409).json({ message: 'That email address already has an account. Please sign in.' });
         }
         if (err.status === 422) return res.status(422).json({ message: err.message });
         if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {

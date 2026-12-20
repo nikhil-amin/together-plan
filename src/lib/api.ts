@@ -1,6 +1,6 @@
 // Talks to the TogetherPlan API (the api/ folder: Express on AWS Lambda, data in MongoDB).
-// Every request carries the signed-in person's Firebase ID token, which the API checks.
-import { auth } from '@/lib/firebase/config';
+// Every request but sign-in carries the API's own sign-in token, which the API checks.
+import { getToken, setToken } from '@/lib/session';
 import type { Task, TaskInput, UserProfile, WeddingSession } from '@/lib/types';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
@@ -15,17 +15,16 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const user = auth?.currentUser;
-  if (!user) throw new ApiError('Please sign in.', 401);
-  const token = await user.getIdToken();
+async function call<T>(method: string, path: string, body?: unknown, { signedIn = true } = {}): Promise<T> {
+  const token = signedIn ? getToken() : null;
+  if (signedIn && !token) throw new ApiError('Please sign in.', 401);
 
   let res: Response;
   try {
     res = await fetch(`${API_URL}/api${path}`, {
       method,
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -36,6 +35,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    // An expired or unknown sign-in signs the person out, and the app shows the sign-in page.
+    if (res.status === 401 && signedIn) setToken(null);
     throw new ApiError(typeof data?.message === 'string' ? data.message : 'Something went wrong. Please try again.', res.status);
   }
   return data as T;
@@ -61,7 +62,16 @@ const taskBody = (input: Partial<TaskInput>) => ({
   ...(input.deadline ? { deadline: input.deadline.toISOString() } : {}),
 });
 
-// The signed-in person's profile. The first call after sign-up makes it.
+export interface SignedIn {
+  token: string;
+  user: UserProfile;
+}
+
+/** Sign up (register), sign in with a password (login) or with Google (google). */
+export const signIn = (how: 'register' | 'login' | 'google', body: Record<string, string>) =>
+  call<SignedIn>('POST', `/auth/${how}`, body, { signedIn: false });
+
+// The signed-in person's profile.
 export const getMe = () => call<UserProfile>('GET', '/me');
 export const updateMe = (changes: { displayName: string }) => call<UserProfile>('PATCH', '/me', changes);
 

@@ -7,19 +7,11 @@ function meRoutes(auth) {
     const router = express.Router();
     router.use(auth);
 
-    // Called after every sign-in: makes the profile the first time, and keeps the email in step
-    // with the sign-in account.
     router.get('/', async (req, res) => {
-        const { uid, email, name, picture } = req.auth;
-        const user = await User.findOneAndUpdate(
-            { _id: uid },
-            {
-                $set: { email },
-                $setOnInsert: { displayName: name, photoURL: picture, activeWeddingId: null },
-            },
-            { upsert: true, new: true, runValidators: true },
-        );
-        res.json(user);
+        const user = await User.findById(req.auth.uid);
+        // A token for an account that's gone counts as signed out.
+        if (!user) return res.status(401).json({ message: 'Please sign in again.' });
+        return res.json(user);
     });
 
     router.patch('/', async (req, res) => {

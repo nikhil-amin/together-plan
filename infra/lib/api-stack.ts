@@ -52,7 +52,7 @@ export class ApiStack extends Stack {
         NODE_ENV: 'production',
         NODE_OPTIONS: '--enable-source-maps',
         SSM_PARAMETER_PATH: config.parameterPath,
-        FIREBASE_PROJECT_ID: config.firebaseProjectId,
+        GOOGLE_CLIENT_ID: config.googleClientId,
         CORS_ORIGINS: origins.join(','),
       },
       bundling: {
@@ -75,7 +75,7 @@ export class ApiStack extends Stack {
       },
     });
 
-    // Read the secret (MONGO_URL) from Parameter Store, and nothing else there.
+    // Read the secrets (MONGO_URL, JWT_SECRET) from Parameter Store, and nothing else there.
     // For GetParametersByPath, IAM checks the ARN of the path exactly as the function asks for it,
     // trailing slash included (parameter/together-plan/), so the policy must name that ARN.
     // The /* entry covers anything deeper in the same folder.

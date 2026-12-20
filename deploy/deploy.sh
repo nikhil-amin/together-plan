@@ -44,11 +44,15 @@ check_secrets() {
     note "Not checked here (--skip-secrets-check); the API's health check at the end covers it"
     return 0
   fi
-  if ! exists ssm get-parameter --name "${PARAM_PATH}MONGO_URL"; then
-    (( DRY_RUN )) && { note "[dry run] MONGO_URL not set yet; setup.sh asks for it first"; return 0; }
-    die "MONGO_URL isn't in Parameter Store yet. Run ./setup.sh, which asks for it."
+  local name missing=()
+  for name in MONGO_URL JWT_SECRET; do
+    exists ssm get-parameter --name "${PARAM_PATH}${name}" || missing+=("$name")
+  done
+  if (( ${#missing[@]} )); then
+    (( DRY_RUN )) && { note "[dry run] ${missing[*]} not set yet; setup.sh asks for them first"; return 0; }
+    die "${missing[*]} isn't in Parameter Store yet. Run ./setup.sh, which asks for it."
   fi
-  ok "MONGO_URL is there"
+  ok "MONGO_URL and JWT_SECRET are there"
 }
 
 install_packages() {
@@ -88,22 +92,14 @@ build_site() {
     note "[dry run] the API isn't there yet, so this build uses a stand-in address"
   fi
   [[ "$API_URL" =~ ^https://[A-Za-z0-9.-]+$ ]] || die "the API's address looks wrong: $API_URL"
-  local api_key="$FIREBASE_API_KEY" app_id="$FIREBASE_APP_ID"
-  if [[ -z "$api_key" || -z "$app_id" ]]; then
-    (( DRY_RUN )) || die "FIREBASE_API_KEY and FIREBASE_APP_ID aren't set. Put them in deploy/settings.env (see settings.example.env)."
-    api_key="dry-run-key" app_id="dry-run-app"
-    note "[dry run] FIREBASE_API_KEY or FIREBASE_APP_ID isn't set, so this build uses stand-ins"
-  fi
-  # Next.js builds these into the site. None of them is a secret.
+  # Next.js builds these into the site. Neither is a secret.
   (cd "$REPO_ROOT" && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_API_URL="$API_URL" \
-    NEXT_PUBLIC_FIREBASE_API_KEY="$api_key" NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN" \
-    NEXT_PUBLIC_FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" NEXT_PUBLIC_FIREBASE_APP_ID="$app_id" \
-    "$NPX_BIN" --no-install next build >/dev/null)
+    NEXT_PUBLIC_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" "$NPX_BIN" --no-install next build >/dev/null)
   local dist="$REPO_ROOT/out"
   [[ -f "$dist/index.html" ]] || die "the build has no $dist/index.html"
   WORK="$(mktemp -d)"
   (cd "$dist" && zip -qr "$WORK/site.zip" .)
-  ok "Built with the API at $API_URL ($(du -h "$WORK/site.zip" | cut -f1) zipped)"
+  ok "Built with the API at $API_URL${GOOGLE_CLIENT_ID:+ and Google sign-in} ($(du -h "$WORK/site.zip" | cut -f1) zipped)"
 }
 
 upload_site() {

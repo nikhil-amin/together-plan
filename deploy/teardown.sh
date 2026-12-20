@@ -92,7 +92,7 @@ secrets_down() {
   [[ -n "$names" ]] || { ok "None"; return 0; }
   # shellcheck disable=SC2001  # indents every line
   sed 's/^/    /' <<<"$names"
-  if confirm_typed secrets "This deletes the database connection string. The data in Atlas stays."; then
+  if confirm_typed secrets "This deletes the database connection string and the sign-in secret. The data in Atlas stays."; then
     # shellcheck disable=SC2086  # one name per word
     aws_write ssm delete-parameters --names $names >/dev/null
     ok "Deleted"

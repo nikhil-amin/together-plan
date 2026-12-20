@@ -8,8 +8,7 @@ name: Deploy
 #   AWS_DEPLOY_ROLE_ARN   the role deploy/setup.sh made (TogetherPlan-GitHubDeploy's DeployRoleArn)
 #   AWS_REGION            the AWS Region, ap-southeast-2 for Sydney
 #   SITE_DOMAIN           the site's address, like togetherplan.nikhilamin.com, or none
-#   FIREBASE_PROJECT_ID, FIREBASE_AUTH_DOMAIN, FIREBASE_API_KEY, FIREBASE_APP_ID
-#                         the Firebase web app's settings, which the site is built with
+#   GOOGLE_CLIENT_ID      the Google OAuth client ID for "Sign in with Google", or none
 
 on:
   workflow_run:
@@ -56,8 +55,5 @@ jobs:
           REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
           DOMAIN: ${{ vars.SITE_DOMAIN || 'togetherplan.nikhilamin.com' }}
           GITHUB_REPO: ${{ github.repository }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'togetherplan' }}
-          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID != 'none' && vars.GOOGLE_CLIENT_ID || '' }}
         run: deploy/deploy.sh --yes --no-github --skip-secrets-check

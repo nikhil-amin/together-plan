@@ -5,11 +5,12 @@
 #   ./setup.sh --dry-run            show what it would do, change nothing
 #   ./setup.sh                      build or check everything, and deploy
 #   ./setup.sh --new-mongo-url      replace the database connection string (asks for it)
+#   ./setup.sh --new-jwt-secret     make a new sign-in secret (everyone has to sign in again)
 #   ./setup.sh --yes                don't ask before each change
 #   ./setup.sh --no-github          print the GitHub settings instead of setting them
 #
 # What it makes, in the project's Region:
-#   Parameter Store  MONGO_URL (your MongoDB Atlas connection string), encrypted
+#   Parameter Store  MONGO_URL (your MongoDB Atlas connection string) and JWT_SECRET, encrypted
 #   CDK bootstrap    the CDKToolkit stack that the AWS CDK deploys through (once per account and Region)
 #   IAM              a role GitHub Actions can use to deploy after a merge, with no keys stored in GitHub
 #   Amplify          the website (TogetherPlan-Site), with DOMAIN as its address
@@ -19,6 +20,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 NEW_MONGO_URL=0
+NEW_JWT_SECRET=0
 SECRETS_CHANGED=0
 WORK=""
 
@@ -29,6 +31,7 @@ set -- ${REST_ARGS[@]+"${REST_ARGS[@]}"}
 while (($#)); do
   case "$1" in
     --new-mongo-url) NEW_MONGO_URL=1 ;;
+    --new-jwt-secret) NEW_JWT_SECRET=1 ;;
     -h|--help) usage ;;
     *) warn "unknown option $1"; usage 1 ;;
   esac
@@ -89,19 +92,17 @@ ensure_secrets() {
     SECRETS_CHANGED=1
     ok "Saved MONGO_URL"
   fi
-}
-
-# The site needs the Firebase web app's settings to sign people in. They aren't secrets, so they live
-# in deploy/settings.env (and in GitHub's variables for deploys after a merge).
-check_firebase() {
-  step "Firebase sign-in settings (project $FIREBASE_PROJECT_ID)"
-  if [[ -n "$FIREBASE_API_KEY" && -n "$FIREBASE_APP_ID" ]]; then
-    ok "FIREBASE_API_KEY and FIREBASE_APP_ID are set"
+  if exists ssm get-parameter --name "${PARAM_PATH}JWT_SECRET" && (( !NEW_JWT_SECRET )); then
+    ok "JWT_SECRET is set (./setup.sh --new-jwt-secret replaces it)"
   elif (( DRY_RUN )); then
-    note "[dry run] FIREBASE_API_KEY and FIREBASE_APP_ID aren't set yet; a real run stops until they are"
+    note "[dry run] would make a random JWT_SECRET and save it as ${PARAM_PATH}JWT_SECRET (SecureString)"
   else
-    die "FIREBASE_API_KEY and FIREBASE_APP_ID aren't set. Copy settings.example.env to settings.env and fill them in
-    from Firebase console > Project settings > General > Your apps > the web app's config."
+    if (( NEW_JWT_SECRET )); then
+      confirm "A new JWT_SECRET signs everyone out. Go ahead?" || die "Stopped. JWT_SECRET is unchanged."
+    fi
+    put_secret JWT_SECRET "$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+    SECRETS_CHANGED=1
+    ok "Made and saved a random JWT_SECRET (nobody needs to know it)"
   fi
 }
 
@@ -237,13 +238,12 @@ ensure_github() {
   local role
   role="$(stack_output "$GITHUB_STACK" DeployRoleArn)"
   if [[ -z "$role" ]]; then
-    note "[dry run] AWS_DEPLOY_ROLE_ARN (the role above), AWS_REGION=$REGION, SITE_DOMAIN=${DOMAIN:-none}, and the FIREBASE_ settings"
+    note "[dry run] AWS_DEPLOY_ROLE_ARN (the role above), AWS_REGION=$REGION, SITE_DOMAIN=${DOMAIN:-none}, GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-none}"
     return 0
   fi
   local vars=(
     "AWS_DEPLOY_ROLE_ARN=$role" "AWS_REGION=$REGION" "SITE_DOMAIN=${DOMAIN:-none}"
-    "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID" "FIREBASE_AUTH_DOMAIN=$FIREBASE_AUTH_DOMAIN"
-    "FIREBASE_API_KEY=$FIREBASE_API_KEY" "FIREBASE_APP_ID=$FIREBASE_APP_ID"
+    "GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-none}"
   )
   local pair
   if (( DRY_RUN )); then
@@ -252,7 +252,7 @@ ensure_github() {
     for pair in "${vars[@]}"; do
       "$GH_BIN" variable set "${pair%%=*}" --body "${pair#*=}" --repo "$GITHUB_REPO" </dev/null
     done
-    ok "Set AWS_DEPLOY_ROLE_ARN, AWS_REGION, SITE_DOMAIN and the FIREBASE_ settings. Merges to $GITHUB_BRANCH now deploy."
+    ok "Set AWS_DEPLOY_ROLE_ARN, AWS_REGION, SITE_DOMAIN and GOOGLE_CLIENT_ID. Merges to $GITHUB_BRANCH now deploy."
   else
     note "In GitHub, Settings > Secrets and variables > Actions > Variables (or sign in with: gh auth login, and run again):"
     for pair in "${vars[@]}"; do note "  $(printf '%-21s' "${pair%%=*}") ${pair#*=}"; done
@@ -260,21 +260,24 @@ ensure_github() {
   fi
 }
 
-# Firebase only lets people sign in on the addresses on its list, so the site's ones go there.
-firebase_domains_note() {
-  step "Sign-in addresses in Firebase (your step)"
+# Google only shows its sign-in button on the addresses listed for the client ID.
+google_note() {
+  step "Sign in with Google"
+  if [[ -z "$GOOGLE_CLIENT_ID" ]]; then
+    note "Off (GOOGLE_CLIENT_ID isn't set). Email and password sign-in works without it; deploy/README.md says how to turn Google on."
+    return 0
+  fi
   local site
   site="$(stack_output "$SITE_STACK" SiteUrl)"
-  note "In Firebase console > Authentication > Settings > Authorized domains, add:"
-  [[ -n "$DOMAIN" ]] && note "  $DOMAIN"
-  note "  ${site#https://}"
-  note "Until they're there, signing in on the site shows an 'unauthorized domain' error."
+  note "On. In Google Cloud console > Google Auth Platform > Clients > your web client, under Authorized JavaScript origins, add:"
+  [[ -n "$DOMAIN" ]] && note "  https://$DOMAIN"
+  note "  ${site:-the amplifyapp.com address that the first run prints}"
+  note "Until they're there, Google's button says the address isn't allowed."
 }
 
 preflight
 need_node
 ensure_secrets
-check_firebase
 step "Packages for the AWS CDK"
 npm_install api
 npm_install infra
@@ -284,7 +287,7 @@ deploy_app
 ensure_domain
 ensure_dns
 ensure_github
-firebase_domains_note
+google_note
 
 step "Done"
 site="$(stack_output "$SITE_STACK" SiteUrl)"

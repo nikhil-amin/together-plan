@@ -7,7 +7,7 @@ import { loadConfig } from '../lib/config.js';
 import { GitHubDeployStack } from '../lib/github-deploy-stack.js';
 import { SiteStack } from '../lib/site-stack.js';
 
-const config = loadConfig({ SITE_DOMAIN: 'plan.example.com' });
+const config = loadConfig({ SITE_DOMAIN: 'plan.example.com', GOOGLE_CLIENT_ID: '123-abc.apps.googleusercontent.com' });
 const app = new App();
 const siteStack = new SiteStack(app, 'Site');
 const apiStack = new ApiStack(app, 'Api', { config, siteOrigins: ['https://main.abc.amplifyapp.com'] });
@@ -25,7 +25,7 @@ test('the API runs on Node 22 Lambda with the secrets folder and site addresses'
     Environment: {
       Variables: Match.objectLike({
         SSM_PARAMETER_PATH: '/together-plan/',
-        FIREBASE_PROJECT_ID: 'togetherplan',
+        GOOGLE_CLIENT_ID: '123-abc.apps.googleusercontent.com',
         CORS_ORIGINS: 'https://plan.example.com,https://main.abc.amplifyapp.com',
       }),
     },
@@ -108,14 +108,14 @@ test('config rejects a domain with https:// or a path', () => {
   assert.throws(() => loadConfig({ SITE_DOMAIN: 'plan.example.com/app' }), /no https/);
 });
 
-test('config defaults to Sydney, the togetherplan subdomain, master and the togetherplan Firebase project', () => {
+test('config defaults to Sydney, the togetherplan subdomain, master and no Google sign-in', () => {
   const defaults = loadConfig({});
   assert.equal(defaults.region, 'ap-southeast-2');
   assert.equal(defaults.siteDomain, 'togetherplan.nikhilamin.com');
   assert.equal(defaults.githubBranch, 'master');
-  assert.equal(defaults.firebaseProjectId, 'togetherplan');
+  assert.equal(defaults.googleClientId, '');
 });
 
-test('config rejects a Firebase project ID that is not one', () => {
-  assert.throws(() => loadConfig({ FIREBASE_PROJECT_ID: 'Not A Project!' }), /FIREBASE_PROJECT_ID/);
+test('config rejects a Google client ID that is not one', () => {
+  assert.throws(() => loadConfig({ GOOGLE_CLIENT_ID: 'my-secret-key' }), /GOOGLE_CLIENT_ID/);
 });

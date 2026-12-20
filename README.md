@@ -11,7 +11,7 @@ joins it with a six-character share code.
 - **Checklist:** add, edit, tick off and delete tasks, assign them to either partner or both, and
   filter by all, mine, pending, completed, overdue or due today.
 - **Calendar:** days with deadlines are marked, and picking a day lists its tasks.
-- **Sign-in:** email and password, or Google, through Firebase Authentication.
+- **Sign-in:** email and password, and "Continue with Google" once a Google client ID is set.
 - **Plans:** make a plan, join one by code (two people at most), change the wedding date, leave a
   plan, or delete it with all its tasks (only the person who made it can).
 - **Works on phones:** a bottom navigation bar on small screens.
@@ -19,24 +19,24 @@ joins it with a six-character share code.
 ## How it's built
 
 ```
-Next.js site (static export) ──▶ Firebase Authentication   sign-in
-        │
-        └──▶ TogetherPlan API (Express 5 on AWS Lambda) ──▶ MongoDB Atlas
-             checks the Firebase sign-in token on every request
+Next.js site (static export) ──▶ TogetherPlan API (Express 5 on AWS Lambda) ──▶ MongoDB Atlas
+                                 its own sign-in: email and password, or Google
 ```
 
 | Part | Folder | Stack |
 | --- | --- | --- |
 | Site | `src/` | Next.js 16 (App Router, static export), React 19, TypeScript, Tailwind CSS, shadcn/ui, react-hook-form with zod, date-fns |
-| API | `api/` | Node.js 22, Express 5, Mongoose 9, jose (checks Firebase ID tokens), serverless-http for Lambda |
+| API | `api/` | Node.js 22, Express 5, Mongoose 9, bcryptjs (passwords), jose (sign-in tokens, Google ID tokens), serverless-http for Lambda |
 | AWS setup | `infra/`, `deploy/` | AWS CDK (Amplify Hosting, Lambda, API Gateway, Parameter Store), bash scripts, GitHub Actions |
 
-The API only ever trusts the signed-in person's Firebase token. It checks that they're in a plan
-before it shows or changes anything in it, and tasks can only be assigned to people in the plan.
+Passwords are stored only as bcrypt hashes, and the API signs its own sign-in tokens (valid for 7
+days). It checks that the signed-in person is in a plan before it shows or changes anything in it,
+and tasks can only be assigned to people in the plan. Google sign-in is checked against Google's keys
+and our client ID, and never takes over an account that has a password.
 A partner's changes show up within 20 seconds, or straight away when the app comes back into view.
 
-The first version (June 2025) kept everything in Cloud Firestore and was hosted on GitHub Pages. That
-version is in this repository's history.
+The first version (June 2025) used Firebase for sign-in and data and was hosted on GitHub Pages.
+That version is in this repository's history; nothing here uses Firebase any more.
 
 ## Run it on your computer
 
@@ -52,7 +52,7 @@ You need Node.js 22 and Docker (for a local MongoDB), or a MongoDB Atlas connect
 
    ```bash
    cd api
-   cp .env.example .env      # works as it is with the local database above
+   cp .env.example .env      # then set JWT_SECRET, see the file
    npm install
    npm run dev
    ```
@@ -60,13 +60,13 @@ You need Node.js 22 and Docker (for a local MongoDB), or a MongoDB Atlas connect
 3. **Site**, on <http://localhost:9002>, in another terminal:
 
    ```bash
-   cp .env.example .env.local   # then fill in the two Firebase values, see the file
+   cp .env.example .env.local   # works as it is with the API above
    npm install
    npm run dev
    ```
 
-   The Firebase values are in Firebase console > Project settings > General > Your apps. `localhost`
-   is on Firebase's list of sign-in addresses by default.
+   To try Google sign-in on your computer, put your Google client ID in both `.env` files (see
+   [deploy/README.md](deploy/README.md#sign-in-with-google-optional)).
 
 ## Tests
 

@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Loader2, UserCircle, CalendarIcon, LogOut, Trash2, Edit3 } from 'lucide-react';
-import { signOut } from '@/lib/firebase/auth';
+import { signOut } from '@/lib/auth';
 import { updateMe, updateWedding, leaveWedding, deleteWedding } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';

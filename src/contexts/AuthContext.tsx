@@ -1,9 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '@/lib/firebase/config';
 import { getMe } from '@/lib/api';
+import { getToken, onSessionChange } from '@/lib/session';
 import type { UserProfile } from '@/lib/types';
 
 interface AuthContextType {
@@ -27,34 +26,30 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
   const refreshUser = useCallback(async () => {
-    if (!auth?.currentUser) {
+    if (!getToken()) {
       setUser(null);
+      setError(null);
       return;
     }
     try {
       setUser(await getMe());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load your profile.');
+      // A 401 has already cleared the token, which signs the person out.
+      if ((err as { status?: number }).status === 401) setUser(null);
+      else setError(err instanceof Error ? err.message : 'Could not load your profile.');
     }
   }, []);
 
   useEffect(() => {
-    if (!auth) {
-      setLoading(false);
-      return;
-    }
-    return onAuthStateChanged(auth, async (firebaseUser) => {
+    const load = async () => {
       setLoading(true);
-      if (firebaseUser) {
-        await refreshUser();
-      } else {
-        setUser(null);
-        setError(null);
-      }
+      await refreshUser();
       setLoading(false);
       setIsAuthenticating(false);
-    });
+    };
+    void load();
+    return onSessionChange(() => void load());
   }, [refreshUser]);
 
   return (

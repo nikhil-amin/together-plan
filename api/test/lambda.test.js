@@ -29,7 +29,7 @@ let handler;
 
 before(() => {
     process.env.MONGO_URL = MONGO_URL;
-    process.env.FIREBASE_PROJECT_ID = 'together-plan-test';
+    process.env.JWT_SECRET = 'test-secret-that-is-long-enough-for-the-check';
     process.env.CORS_ORIGINS = 'https://plan.example.com';
     delete process.env.SSM_PARAMETER_PATH;
     ({ handler } = require('../src/lambda'));

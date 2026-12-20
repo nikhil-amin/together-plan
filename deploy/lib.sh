@@ -12,7 +12,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SETTING_NAMES=(APP REGION DOMAIN DNS_ZONE GITHUB_REPO GITHUB_BRANCH PARAM_PATH KEY_DIR EXPECTED_ACCOUNT
-  FIREBASE_PROJECT_ID FIREBASE_AUTH_DOMAIN FIREBASE_API_KEY FIREBASE_APP_ID)
+  GOOGLE_CLIENT_ID)
 
 # Reads NAME=value lines for the names above. The file is read, never run, so it can't run commands.
 load_settings() {
@@ -44,16 +44,14 @@ DOMAIN="${DOMAIN-togetherplan.nikhilamin.com}"             # the site's address;
 DNS_ZONE="${DNS_ZONE:-nikhilamin.com}"              # the Cloudflare zone that holds DOMAIN
 GITHUB_REPO="${GITHUB_REPO:-nikhil-amin/together-plan}"
 GITHUB_BRANCH="${GITHUB_BRANCH:-master}"            # merges to this branch are deployed
-PARAM_PATH="${PARAM_PATH:-/together-plan/}"        # Parameter Store folder for MONGO_URL
+PARAM_PATH="${PARAM_PATH:-/together-plan/}"        # Parameter Store folder for MONGO_URL and JWT_SECRET
 KEY_DIR="${KEY_DIR:-$HOME}"                         # where new access keys are saved (never inside the repo)
 PEOPLE_PATH="/${APP}-people/"                       # IAM path for people you give access to
 
-# Firebase signs people in. None of these is a secret: Firebase puts them in every site that uses it.
-# They're in Firebase console > Project settings > General > Your apps > the web app's config.
-FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-togetherplan}"
-FIREBASE_AUTH_DOMAIN="${FIREBASE_AUTH_DOMAIN:-$FIREBASE_PROJECT_ID.firebaseapp.com}"
-FIREBASE_API_KEY="${FIREBASE_API_KEY:-}"
-FIREBASE_APP_ID="${FIREBASE_APP_ID:-}"
+# Optional: a Google OAuth client ID (it ends in .apps.googleusercontent.com) turns on "Sign in with
+# Google". It isn't a secret: Google's button shows it to every visitor. Empty leaves it off.
+GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
+[[ "$GOOGLE_CLIENT_ID" == none ]] && GOOGLE_CLIENT_ID=""
 
 # The AWS CDK stacks in infra/ (their names are fixed in infra/bin/app.ts).
 SITE_STACK="TogetherPlan-Site"
@@ -216,7 +214,7 @@ cdk() {
     unset AWS_PROFILE
     export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
     export CDK_DEFAULT_ACCOUNT="$ACCOUNT_ID" CDK_DEFAULT_REGION="$REGION"
-    export SITE_DOMAIN="$DOMAIN" SSM_PARAMETER_PATH="$PARAM_PATH" FIREBASE_PROJECT_ID
+    export SITE_DOMAIN="$DOMAIN" SSM_PARAMETER_PATH="$PARAM_PATH" GOOGLE_CLIENT_ID
     export GITHUB_REPO GITHUB_BRANCH GITHUB_OIDC_PROVIDER_EXISTS="${GITHUB_OIDC_PROVIDER_EXISTS:-false}"
     cd "$REPO_ROOT/infra"
     "$NPX_BIN" --no-install cdk "$@"

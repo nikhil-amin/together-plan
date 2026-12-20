@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/firebase/config', () => ({ auth: null }));
-
 const { toTask, toWedding, listTasks, ApiError } = await import('./api');
 
 describe('API answers', () => {

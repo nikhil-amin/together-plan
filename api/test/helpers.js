@@ -1,20 +1,20 @@
-// Test helpers: a stand-in for Firebase's signing key, so tests can make sign-in tokens.
+// Test helpers: a stand-in for Google's signing key, so tests can make "Sign in with Google" answers.
 const { generateKeyPair, SignJWT } = require('jose');
 
-const PROJECT_ID = 'together-plan-test';
+const GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
 
-async function makeSigner() {
+async function makeGoogle() {
     const { publicKey, privateKey } = await generateKeyPair('RS256');
-    const sign = (uid, { email = `${uid}@example.com`, name = uid, projectId = PROJECT_ID, expiresIn = '1h', authTime } = {}) =>
-        new SignJWT({ email, name, auth_time: authTime ?? Math.floor(Date.now() / 1000) })
+    const sign = (sub, { email = `${sub}@gmail.com`, emailVerified = true, name = sub, audience = GOOGLE_CLIENT_ID } = {}) =>
+        new SignJWT({ email, email_verified: emailVerified, name, picture: `https://example.com/${sub}.png` })
             .setProtectedHeader({ alg: 'RS256', kid: 'test' })
-            .setIssuer(`https://securetoken.google.com/${projectId}`)
-            .setAudience(projectId)
-            .setSubject(uid)
+            .setIssuer('https://accounts.google.com')
+            .setAudience(audience)
+            .setSubject(sub)
             .setIssuedAt()
-            .setExpirationTime(expiresIn)
+            .setExpirationTime('1h')
             .sign(privateKey);
     return { publicKey, sign };
 }
 
-module.exports = { PROJECT_ID, makeSigner };
+module.exports = { GOOGLE_CLIENT_ID, makeGoogle };

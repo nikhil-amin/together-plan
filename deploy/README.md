@@ -7,11 +7,9 @@ permissions or deletes data.
 ```
 browser ──https──▶ AWS Amplify Hosting        the Next.js site, a static export (togetherplan.nikhilamin.com)
    │
-   ├─────https──▶ Firebase Authentication    sign-in (email and password, or Google)
-   │
    └─────https──▶ API Gateway HTTP API ──▶ AWS Lambda (Node.js 22)   the Express API
-                                              │   checks the Firebase sign-in token on every request
-                                              │   secret from Parameter Store at cold start
+                                              │   its own sign-in (email and password, or Google)
+                                              │   secrets from Parameter Store at cold start
                                               └──▶ MongoDB Atlas, free M0 cluster in AWS Sydney
 
 GitHub Actions: CI passes on master ─▶ Deploy signs in to AWS with OIDC (no stored keys)
@@ -26,8 +24,7 @@ you, so you don't need to learn it.
 | The website, its certificate and CDN | AWS Amplify Hosting, Basic plan | $0 on the free Basic plan |
 | The API | AWS Lambda | $0 inside the 1 million requests a month free tier |
 | The API's public address | API Gateway HTTP API | $0 for 1 million calls a month in the first 12 months, then about $1 per million |
-| The secret (database connection string) | Systems Manager Parameter Store | $0 (standard parameters) |
-| Sign-in | Firebase Authentication (Google) | $0 on the free Spark plan |
+| Secrets (database connection string, sign-in secret) | Systems Manager Parameter Store | $0 (standard parameters) |
 | API logs, kept 2 weeks | CloudWatch Logs | a few cents at most |
 | The database | MongoDB Atlas M0 | $0 (0.5 GB) |
 
@@ -70,27 +67,21 @@ The data lives on MongoDB Atlas's free M0 cluster, outside AWS. Do this once, in
 An M0 cluster pauses after 30 days without any use. If the site stops working after a quiet month,
 open Atlas and press **Resume**.
 
-## Get the Firebase settings
+## Sign in with Google (optional)
 
-Sign-in stays on Firebase Authentication, in the `togetherplan` Firebase project the app already used.
-The site needs four settings from it, and none of them is a secret (Firebase builds them into every
-site that uses it).
+Email and password sign-in works with no setup. To also show a "Continue with Google" button, make a
+Google client ID once (it's free, and it isn't a secret):
 
-1. In the [Firebase console](https://console.firebase.google.com/), open the project, then
-   **Project settings > General > Your apps**, and pick the web app (add one with the `</>` button if
-   there's none).
-2. Under **SDK setup and configuration > Config**, copy `apiKey` and `appId`.
-3. In this folder, copy `settings.example.env` to `settings.env` and fill in `FIREBASE_API_KEY` and
-   `FIREBASE_APP_ID`. `FIREBASE_PROJECT_ID` and `FIREBASE_AUTH_DOMAIN` are already set for
-   `togetherplan`; change them if your project ID is different.
-4. Under **Authentication > Sign-in method**, check that **Email/Password** and **Google** are on.
+1. In [Google Cloud console](https://console.cloud.google.com/), pick or create a project, then open
+   **Google Auth Platform**. If it asks, fill in the app name (TogetherPlan) and your email, with the
+   audience **External**.
+2. **Clients > Create client**, type **Web application**. Under **Authorized JavaScript origins** add
+   `https://togetherplan.nikhilamin.com` (and `http://localhost:9002` for trying it on your computer).
+3. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`). In this folder, copy
+   `settings.example.env` to `settings.env` and put it in `GOOGLE_CLIENT_ID`.
 
-After the first `setup.sh`, add the site's addresses under **Authentication > Settings > Authorized
-domains** (`setup.sh` prints them): `togetherplan.nikhilamin.com` and the `amplifyapp.com` address.
-Firebase refuses sign-ins from any other address.
-
-The app no longer reads or writes Firestore. `firebase/firestore.rules` in this repository locks it:
-publish it under **Firestore Database > Rules**, so the old data there can't be read from a browser.
+After the first `setup.sh`, add the `amplifyapp.com` address it prints to the same list of origins.
+You can do all this later: run `./setup.sh` again after setting `GOOGLE_CLIENT_ID`.
 
 ## Set it up
 
@@ -120,9 +111,9 @@ publish it under **Firestore Database > Rules**, so the old data there can't be 
 That's the whole setup. `setup.sh` makes whatever is missing, in this order, and leaves what's already
 there alone, so it's safe to run again at any time:
 
-1. **The secret** in Parameter Store, encrypted: `MONGO_URL` (your connection string, with the
-   database name `together-plan` added if it had none). It never appears on a command line or in the
-   logs. Then it checks the Firebase settings are in `settings.env`.
+1. **Secrets** in Parameter Store, encrypted: `MONGO_URL` (your connection string, with the database
+   name `together-plan` added if it had none) and `JWT_SECRET` (a random sign-in secret it makes).
+   They never appear on a command line or in the logs.
 2. **The AWS CDK bootstrap** (a stack called `CDKToolkit`), once per account and Region.
 3. **A role for GitHub Actions** (`TogetherPlan-GitHubDeploy`). GitHub signs in with OIDC, so no AWS
    keys are stored in GitHub, and only the `master` branch of this repository can use it.
@@ -132,8 +123,8 @@ there alone, so it's safe to run again at any time:
 5. **The site's address** (`togetherplan.nikhilamin.com`) in Amplify, which makes a free certificate for it.
 6. **DNS** on Cloudflare. If `CLOUDFLARE_API_TOKEN` is set, it adds the two records itself. Otherwise it
    prints them for you to add. See below.
-7. **GitHub deploy settings** (`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `SITE_DOMAIN` and the four
-   `FIREBASE_` settings as repository variables), so every merge deploys.
+7. **GitHub deploy settings** (`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `SITE_DOMAIN` and
+   `GOOGLE_CLIENT_ID` as repository variables), so every merge deploys.
 
 ### The DNS records on Cloudflare
 
@@ -178,8 +169,8 @@ not to save money.
 ```
 
 It deletes the API and the site, removes the DNS records (or lists them for you), and clears
-`AWS_DEPLOY_ROLE_ARN` in GitHub so deploys skip. Your plans and tasks stay in Atlas, sign-in accounts
-stay in Firebase and the secret stays in Parameter Store. To bring it back, run `./setup.sh` again. The site gets a new
+`AWS_DEPLOY_ROLE_ARN` in GitHub so deploys skip. Your plans, tasks and accounts stay in Atlas and the
+secrets stay in Parameter Store. To bring it back, run `./setup.sh` again. The site gets a new
 `amplifyapp.com` address, and `setup.sh` updates or prints the new DNS records.
 
 To remove everything instead, run `./teardown.sh --everything`. It takes the site offline first, then
@@ -221,6 +212,7 @@ with `aws logs tail /together-plan/api --since 1h --profile together-plan`.
 | `./status.sh` | Shows what exists right now, whether the API answers, the certificate's state and a rough monthly cost. Changes nothing. |
 | `./deploy.sh` | Puts the current code online. |
 | `./setup.sh --new-mongo-url` | Replaces the database connection string, for example after you change the Atlas password. |
+| `./setup.sh --new-jwt-secret` | Makes a new sign-in secret. Everyone has to sign in again. |
 | `aws logs tail /together-plan/api --follow` | Shows the API's logs as they come in. |
 
 Every script takes `--dry-run` (change nothing) and `--yes` (don't ask the yes/no questions; deleting
@@ -268,8 +260,9 @@ bash deploy/test/run-tests.sh
 
 This runs every script against a pretend AWS account, pretend npm and CDK, a pretend Cloudflare and a
 pretend GitHub CLI, so nothing real is touched. It checks that dry runs change nothing, that a second
-setup creates nothing new, that the connection string never appears on a command
-line, in a log or on screen, that the site is built with the API's address and the Firebase settings, that a bad connection string is refused, that teardown keeps what it
+setup creates nothing new, that the connection string and sign-in secret never appear on a
+command line, in a log or on screen, that the site is built with the API's address and the Google
+client ID when there is one, that a bad connection string is refused, that teardown keeps what it
 should and only deletes what you typed, and that access changes touch only the person's own user. With
 `shellcheck` installed it lints the scripts. Only you run the scripts against real AWS.
 
@@ -278,5 +271,5 @@ should and only deletes what you typed, and that access changes touch only the p
 - [Supported Regions for projects](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html) (India gets Asia Pacific (Sydney))
 - [Services available on the free plan](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html)
 - [AWS Lambda pricing](https://aws.amazon.com/lambda/pricing/) and [AWS Amplify pricing](https://aws.amazon.com/amplify/pricing/)
-- [Firebase pricing](https://firebase.google.com/pricing) and [verifying Firebase ID tokens](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+- [Verify the Google ID token on your server side](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 - [Invite team members to collaborate in AWS Settings](https://docs.aws.amazon.com/accounts/latest/reference/invite-team-members.html)

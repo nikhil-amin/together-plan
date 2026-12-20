@@ -7,10 +7,10 @@ export interface DeployConfig {
   region: string;
   /** The site's own address, like togetherplan.nikhilamin.com. Empty means only the amplifyapp.com address. */
   siteDomain: string;
-  /** Folder in SSM Parameter Store that holds MONGO_URL. */
+  /** Folder in SSM Parameter Store that holds MONGO_URL and JWT_SECRET. */
   parameterPath: string;
-  /** The Firebase project that signs people in; the API accepts only its sign-in tokens. */
-  firebaseProjectId: string;
+  /** Google OAuth client ID for "Sign in with Google". Empty turns Google sign-in off. */
+  googleClientId: string;
   /** GitHub repository allowed to deploy, as owner/name. */
   githubRepo: string;
   /** The branch whose merges are deployed. */
@@ -28,15 +28,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DeployConfig {
   if (!/^\/[\w.-]+(\/[\w.-]+)*\/$/.test(parameterPath)) {
     throw new Error('SSM_PARAMETER_PATH must start and end with a slash, like /together-plan/.');
   }
-  const firebaseProjectId = (env.FIREBASE_PROJECT_ID ?? 'togetherplan').trim();
-  if (!/^[a-z0-9-]{4,40}$/.test(firebaseProjectId)) {
-    throw new Error(`FIREBASE_PROJECT_ID is "${firebaseProjectId}". Use the project ID from Firebase console > Project settings.`);
+  const googleClientId = (env.GOOGLE_CLIENT_ID ?? '').trim();
+  if (googleClientId && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(googleClientId)) {
+    throw new Error(`GOOGLE_CLIENT_ID is "${googleClientId}". It ends in .apps.googleusercontent.com, or leave it empty.`);
   }
   return {
     region: env.AWS_REGION || env.CDK_DEFAULT_REGION || 'ap-southeast-2',
     siteDomain,
     parameterPath,
-    firebaseProjectId,
+    googleClientId,
     githubRepo: env.GITHUB_REPO || 'nikhil-amin/together-plan',
     githubBranch: env.GITHUB_BRANCH || 'master',
     githubOidcProviderExists: env.GITHUB_OIDC_PROVIDER_EXISTS === 'true',

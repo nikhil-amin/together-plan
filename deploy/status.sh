@@ -17,13 +17,14 @@ for stack in CDKToolkit "$GITHUB_STACK" "$SITE_STACK" "$API_STACK"; do
 done
 
 step "Secrets in Parameter Store"
-name=MONGO_URL
-if exists ssm get-parameter --name "${PARAM_PATH}${name}"; then
-  say "  ${PARAM_PATH}${name}: set, last changed $(aws_read ssm get-parameter --name "${PARAM_PATH}${name}" \
-    | jq -r '.Parameter.LastModifiedDate | tostring | .[:10]')"
-else
-  say "  ${PARAM_PATH}${name}: not set (./setup.sh asks for it)"
-fi
+for name in MONGO_URL JWT_SECRET; do
+  if exists ssm get-parameter --name "${PARAM_PATH}${name}"; then
+    say "  ${PARAM_PATH}${name}: set, last changed $(aws_read ssm get-parameter --name "${PARAM_PATH}${name}" \
+      | jq -r '.Parameter.LastModifiedDate | tostring | .[:10]')"
+  else
+    say "  ${PARAM_PATH}${name}: not set (./setup.sh asks for it)"
+  fi
+done
 
 step "API"
 api_url="$(stack_output "$API_STACK" ApiUrl)"

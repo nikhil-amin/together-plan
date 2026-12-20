@@ -23,9 +23,7 @@ export NPX_BIN="$HERE/fake-npx" FAKE_NPX_LOG="$WORK/npx.log"
 export NPM_BIN="$HERE/fake-npm" FAKE_NPM_LOG="$WORK/npm.log"
 export CURL_BIN="$HERE/fake-curl" FAKE_CURL_LOG="$WORK/curl.log" FAKE_CF_STATE="$WORK/cloudflare.json"
 export KEY_DIR="$WORK/keys" CLOUDFLARE_API_TOKEN="" WAIT_SECONDS=0 AWS_SETTINGS="$WORK/none.env"
-unset MONGO_URL EXPECTED_ACCOUNT DOMAIN REGION FIREBASE_PROJECT_ID FIREBASE_AUTH_DOMAIN
-# Pretend Firebase web app settings (the real ones aren't secrets either).
-export FIREBASE_API_KEY="fake-firebase-web-key" FIREBASE_APP_ID="1:123:web:fakeapp"
+unset MONGO_URL EXPECTED_ACCOUNT DOMAIN REGION GOOGLE_CLIENT_ID
 : > "$AWS_SETTINGS"
 touch "$FAKE_AWS_LOG" "$FAKE_GH_LOG" "$FAKE_NPX_LOG" "$FAKE_NPM_LOG" "$FAKE_CURL_LOG"
 mkdir -p "$KEY_DIR"
@@ -86,11 +84,12 @@ MONGO_URL="$MONGO" run "$SCRIPTS/setup.sh" --yes
 [[ "$(state '.params["/together-plan/MONGO_URL"].value')" == \
   "$SRV://nbn:$DB_PW@cluster0.abcde.mongodb.net/together-plan?retryWrites=true&w=majority" ]] \
   || fail "MONGO_URL wasn't saved with the database name added: $(state '.params["/together-plan/MONGO_URL"].value')"
+[[ "$(state '.params["/together-plan/JWT_SECRET"].value')" =~ ^[0-9a-f]{64}$ ]] || fail "JWT_SECRET isn't 64 random hex characters"
+jwt="$(state '.params["/together-plan/JWT_SECRET"].value')"
 for log in "$FAKE_AWS_LOG" "$FAKE_NPX_LOG" "$FAKE_CURL_LOG" "$FAKE_GH_LOG" "$WORK/out.txt"; do
-  ! grep -qF -e "$DB_PW" "$log" || fail "the secret showed up in $(basename "$log")"
+  ! grep -qF -e "$DB_PW" -e "$jwt" "$log" || fail "a secret showed up in $(basename "$log")"
 done
-[[ "$(state '.params | length')" == 1 ]] || fail "saved more than MONGO_URL: $(state '.params | keys')"
-pass "saves the connection string encrypted, adds the database name, and it's never on a command line or in the output"
+pass "saves both secrets encrypted, adds the database name, and no secret is on a command line or in the output"
 [[ "$(cdk_since "$before_npx")" == "$(printf '%s\n' \
   'bootstrap aws://123456789012/ap-southeast-2 --tags app=together-plan' \
   "deploy $GH_STACK --exclusively --require-approval never --progress events" \
@@ -100,14 +99,13 @@ since "$FAKE_NPX_LOG" "$before_npx" | jq -e 'select(.args[0] == "cdk" and .args[
   | select(.env.SITE_DOMAIN == "togetherplan.nikhilamin.com" and .env.GITHUB_OIDC_PROVIDER_EXISTS == "false"
            and .env.AWS_ACCESS_KEY_ID == "ASIAFAKE" and .env.AWS_SESSION_TOKEN == "fake-session-token"
            and .env.CDK_DEFAULT_ACCOUNT == "123456789012" and .env.SSM_PARAMETER_PATH == "/together-plan/"
-           and .env.FIREBASE_PROJECT_ID == "togetherplan")' >/dev/null \
+           and .env.GOOGLE_CLIENT_ID == "")' >/dev/null \
   || fail "the CDK didn't get the settings and the AWS CLI's credentials"
 pass "bootstraps the CDK, then deploys the GitHub role, the site and the API with the settings"
 jq -e 'select(.args[:2] == ["next", "build"] and .cwd == "repo"
   and .env.NEXT_PUBLIC_API_URL == "https://abc123.execute-api.ap-southeast-2.amazonaws.com"
-  and .env.NEXT_PUBLIC_FIREBASE_PROJECT_ID == "togetherplan" and .env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN == "togetherplan.firebaseapp.com"
-  and .env.NEXT_PUBLIC_FIREBASE_API_KEY == "fake-firebase-web-key" and .env.NEXT_PUBLIC_FIREBASE_APP_ID == "1:123:web:fakeapp")' \
-  "$FAKE_NPX_LOG" >/dev/null || fail "the site wasn't built with the API's address and the Firebase settings"
+  and .env.NEXT_PUBLIC_GOOGLE_CLIENT_ID == "")' \
+  "$FAKE_NPX_LOG" >/dev/null || fail "the site wasn't built with the API's address"
 grep -q '"uploaded"' "$FAKE_CURL_LOG" || fail "the site wasn't uploaded"
 ! grep -q 'X-Amz-Signature' <(jq -c 'select(type == "array")' "$FAKE_CURL_LOG") || fail "the signed upload address was on curl's command line"
 app_id="$(state '.stacks["TogetherPlan-Site"].outputs.AppId')"
@@ -120,14 +118,13 @@ said "_abc123.togetherplan.nikhilamin.com  ->  _xyz789.acm-validations.aws"
 said "togetherplan.nikhilamin.com  ->  d111abc.cloudfront.net"
 pass "adds togetherplan.nikhilamin.com to Amplify and prints its two DNS records without a Cloudflare token"
 for var in "AWS_DEPLOY_ROLE_ARN arn:aws:iam::123456789012:role/together-plan-github-deploy" \
-           "AWS_REGION ap-southeast-2" "SITE_DOMAIN togetherplan.nikhilamin.com" \
-           "FIREBASE_PROJECT_ID togetherplan" "FIREBASE_API_KEY fake-firebase-web-key" "FIREBASE_APP_ID 1:123:web:fakeapp"; do
+           "AWS_REGION ap-southeast-2" "SITE_DOMAIN togetherplan.nikhilamin.com" "GOOGLE_CLIENT_ID none"; do
   jq -e --arg n "${var%% *}" --arg v "${var#* }" 'select(.args[:3] == ["variable", "set", $n] and .args[4] == $v)' \
     "$FAKE_GH_LOG" >/dev/null || fail "GitHub variable ${var%% *} not set"
 done
 ! jq -e 'select(.args[0] == "secret")' "$FAKE_GH_LOG" >/dev/null || fail "set a GitHub secret"
-said "Authorized domains"
-pass "sets the GitHub variables, no GitHub secrets, and says which addresses to add in Firebase"
+said "Off (GOOGLE_CLIENT_ID isn't set)"
+pass "sets the GitHub variables, no GitHub secrets, and says Google sign-in is off"
 
 echo "setup.sh again"
 before="$(lines "$FAKE_AWS_LOG")"; before_npx="$(lines "$FAKE_NPX_LOG")"
@@ -154,11 +151,22 @@ MONGO_URL="$SRV://tp:$NEW_PW@cluster0.abcde.mongodb.net/together-plan" run "$SCR
   || fail "the API wasn't restarted with the new secret"
 pass "--new-mongo-url replaces it and makes the API start fresh"
 
-FIREBASE_API_KEY="" run_fails "$SCRIPTS/setup.sh" --yes
-said "FIREBASE_API_KEY and FIREBASE_APP_ID aren't set"
-FIREBASE_APP_ID="" run_fails "$SCRIPTS/deploy.sh" --yes --skip-install
-said "FIREBASE_API_KEY and FIREBASE_APP_ID aren't set"
-pass "setup.sh and deploy.sh stop when the Firebase web app settings are missing"
+old_jwt="$jwt"
+run "$SCRIPTS/setup.sh" --yes --new-jwt-secret
+[[ "$(state '.params["/together-plan/JWT_SECRET"].value')" != "$old_jwt" ]] || fail "JWT_SECRET didn't change"
+pass "--new-jwt-secret replaces it"
+
+before_npx="$(lines "$FAKE_NPX_LOG")"; : > "$FAKE_GH_LOG"
+GOOGLE_CLIENT_ID="123-abc.apps.googleusercontent.com" run "$SCRIPTS/setup.sh" --yes
+since "$FAKE_NPX_LOG" "$before_npx" | jq -e 'select(.args[:2] == ["next", "build"]
+  and .env.NEXT_PUBLIC_GOOGLE_CLIENT_ID == "123-abc.apps.googleusercontent.com")' >/dev/null \
+  || fail "the site wasn't built with the Google client ID"
+since "$FAKE_NPX_LOG" "$before_npx" | jq -e 'select(.args[1] == "deploy" and .env.GOOGLE_CLIENT_ID == "123-abc.apps.googleusercontent.com")' >/dev/null \
+  || fail "the API didn't get the Google client ID"
+jq -e 'select(.args[:3] == ["variable", "set", "GOOGLE_CLIENT_ID"] and .args[4] == "123-abc.apps.googleusercontent.com")' "$FAKE_GH_LOG" >/dev/null \
+  || fail "GOOGLE_CLIENT_ID isn't in GitHub"
+said "Authorized JavaScript origins"; said "https://togetherplan.nikhilamin.com"
+pass "with GOOGLE_CLIENT_ID, the site and API get it, GitHub gets it, and it lists the origins to allow in Google"
 
 echo "deploy.sh"
 before_npx="$(lines "$FAKE_NPX_LOG")"
@@ -221,7 +229,7 @@ run "$SCRIPTS/teardown.sh" --yes
 [[ "$(state '.apps | length')" == 0 ]] || fail "the Amplify app is still there"
 [[ "$(jq length "$WORK/cloudflare.json")" == 0 ]] || fail "the DNS records are still in Cloudflare"
 jq -e 'select(.args[:3] == ["variable", "delete", "AWS_DEPLOY_ROLE_ARN"])' "$FAKE_GH_LOG" >/dev/null || fail "didn't stop deploys"
-[[ "$(state '.params | length')" == 1 && "$(state '.stacks | has("TogetherPlan-GitHubDeploy")')" == true ]] \
+[[ "$(state '.params | length')" == 2 && "$(state '.stacks | has("TogetherPlan-GitHubDeploy")')" == true ]] \
   || fail "deleted the secrets or the GitHub role"
 pass "takes the site and API offline, deletes the DNS records, stops deploys, keeps secrets and role"
 
@@ -233,7 +241,7 @@ new_app="$(state '.stacks["TogetherPlan-Site"].outputs.AppId')"
 pass "setup.sh brings it back, with the domain and DNS records"
 
 printf 'no\nno\n' | "$SCRIPTS/teardown.sh" --everything --yes > "$WORK/out.txt" 2>&1 || { cat "$WORK/out.txt"; fail "teardown --everything failed"; }
-[[ "$(state '.params | length')" == 1 && "$(state '.stacks | has("CDKToolkit")')" == true ]] \
+[[ "$(state '.params | length')" == 2 && "$(state '.stacks | has("CDKToolkit")')" == true ]] \
   || fail "deleted the secrets or the bootstrap without the typed word"
 pass "--everything keeps the secrets and the bootstrap unless their names are typed"
 run "$SCRIPTS/setup.sh" --yes

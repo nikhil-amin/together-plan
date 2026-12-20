@@ -52,12 +52,8 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
-          # Stand-ins: the build only needs values to be there. deploy.sh builds with the real ones.
+          # A stand-in: deploy.sh builds with the real API address.
           NEXT_PUBLIC_API_URL: https://example.execute-api.ap-southeast-2.amazonaws.com
-          NEXT_PUBLIC_FIREBASE_API_KEY: ci-stand-in
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-stand-in.firebaseapp.com
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-stand-in
-          NEXT_PUBLIC_FIREBASE_APP_ID: ci-stand-in
       - run: test -f out/index.html && test -f out/checklist/index.html && test -f out/404.html
       - run: npm audit --omit=dev --audit-level=high
 

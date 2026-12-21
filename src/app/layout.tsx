@@ -1,5 +1,5 @@
 
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Toaster }
 from "@/components/ui/toaster";
@@ -8,6 +8,13 @@ import { AuthProvider } from '@/contexts/AuthContext';
 export const metadata: Metadata = {
   title: 'TogetherPlan',
   description: 'Plan your big day, together.',
+  applicationName: 'TogetherPlan',
+  appleWebApp: { title: 'TogetherPlan' },
+};
+
+// The colour of the browser bar on phones: the page's cream background.
+export const viewport: Viewport = {
+  themeColor: '#FBF7F4',
 };
 
 export default function RootLayout({

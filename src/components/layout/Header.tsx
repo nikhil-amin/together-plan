@@ -7,6 +7,7 @@ import { signOut } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LogOut, Settings } from 'lucide-react';
+import { Logo } from '@/components/brand/Logo';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,9 +38,8 @@ export function Header({ title }: HeaderProps) {
   return (
     <header style={{ '--header-height': '4rem' } as React.CSSProperties} className="sticky top-0 z-40 w-full border-b bg-card/80 backdrop-blur-sm">
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
-        <Link href="/dashboard" className="flex items-center space-x-2">
-          {/* Optional: Add an SVG logo here */}
-          <span className="text-2xl font-headline font-bold text-primary">TogetherPlan</span>
+        <Link href="/dashboard" className="flex items-center" aria-label="TogetherPlan home">
+          <Logo />
         </Link>
         {title && <h1 className="text-xl font-semibold text-foreground hidden md:block">{title}</h1>}
         {user && (

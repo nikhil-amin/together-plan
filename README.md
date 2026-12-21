@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/icon.svg" alt="TogetherPlan logo: a heart with a tick in it" width="96" height="96"></p>
+
 # TogetherPlan
 
 [![CI](https://github.com/nikhil-amin/together-plan/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/nikhil-amin/together-plan/actions/workflows/ci.yml)
@@ -44,6 +46,8 @@ A partner's changes show up within 20 seconds, or straight away when the app com
 
 ```
 src/        the Next.js site (pages in src/app, shared UI in src/components, API calls in src/lib/api.ts)
+public/     app icons for phones (public/icons); the browser tab icon is src/app/icon.svg
+docs/logo/  the logo as SVG: the heart mark alone, and the square app icon
 api/        the Express API, its Mongoose models and its tests
 infra/      the AWS CDK app: Amplify site, Lambda API, GitHub deploy role
 deploy/     setup, deploy, status and teardown scripts, and the deploy guide

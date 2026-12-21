@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWedding } from '@/contexts/WeddingContext'; // Assuming WeddingContext is at this path
 import { Loader2 } from 'lucide-react';
+import { Logo } from '@/components/brand/Logo';
 
 // This component wraps the page.tsx content to use WeddingProvider
 function InitialRedirectPage() {
@@ -33,9 +34,9 @@ function InitialRedirectPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-gradient-to-br from-primary/10 via-background to-accent/10">
-      <Loader2 className="h-16 w-16 animate-spin text-primary" />
-      <p className="mt-6 text-xl font-semibold text-primary-foreground">TogetherPlan</p>
-      <p className="text-muted-foreground">Loading your wedding plans...</p>
+      <Logo className="flex-col gap-3" markClassName="h-16" textClassName="text-3xl" />
+      <Loader2 className="mt-6 h-8 w-8 animate-spin text-primary" />
+      <p className="mt-3 text-muted-foreground">Loading your wedding plans...</p>
     </div>
   );
 }

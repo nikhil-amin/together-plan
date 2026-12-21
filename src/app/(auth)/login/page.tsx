@@ -2,6 +2,7 @@
 import { LoginForm } from '@/components/auth/LoginForm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import Link from 'next/link';
+import { Logo } from '@/components/brand/Logo';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
@@ -30,7 +31,9 @@ export default function LoginPage() {
     <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-gradient-to-br from-primary/10 via-background to-accent/10">
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="text-center">
-          <h1 className="text-4xl font-headline text-primary">TogetherPlan</h1>
+          <h1 className="flex justify-center">
+            <Logo className="flex-col gap-3" markClassName="h-14" textClassName="text-4xl" />
+          </h1>
           <CardTitle className="text-2xl font-semibold">Welcome Back!</CardTitle>
           <CardDescription>Log in to continue planning your big day.</CardDescription>
         </CardHeader>
